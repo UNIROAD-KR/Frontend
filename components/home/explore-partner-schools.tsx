@@ -12,6 +12,7 @@ import {
   getPartnerSchools,
   type PartnerSchoolSummaryResponse,
 } from "@/src/api/partnerSchools";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -28,6 +29,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export function ExplorePartnerSchools() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
+  const [keyword, setKeyword] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setKeyword(query.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
   const [country, setCountry] = useState("전체");
   const [countrySheetOpen, setCountrySheetOpen] = useState(false);
   const [useExamples, setUseExamples] = useState(false);
@@ -56,7 +62,7 @@ export function ExplorePartnerSchools() {
           <Text style={styles.label} numberOfLines={1}>
             {country === "전체" ? "국가" : country}
           </Text>
-          <FilterIcon width={18} height={18} />
+          <FilterIcon width={18} height={18} color={Colors.common.black} />
         </Pressable>
         <View
           style={styles.control}
@@ -70,8 +76,8 @@ export function ExplorePartnerSchools() {
         </View>
       </View>
       <PartnerSchoolResults
-        key={JSON.stringify([query.trim(), country])}
-        keyword={query.trim()}
+        key={JSON.stringify([keyword, country])}
+        keyword={keyword}
         country={country}
         bottomPadding={Math.max(insets.bottom, 20)}
         useExamples={useExamples}
@@ -103,62 +109,51 @@ function PartnerSchoolResults({
   useExamples: boolean;
   onUseExamples: (value: boolean) => void;
 }) {
-  const [schools, setSchools] = useState<PartnerSchoolSummaryResponse[]>([]);
-  const [page, setPage] = useState(0);
-  const [last, setLast] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
+  const {
+    data,
+    isPending,
+    isLoadingError,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery({
+    queryKey: ["partner-schools", "explore", country, keyword],
+    enabled: !useExamples,
+    initialPageParam: 0,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async ({ pageParam }) => {
+      const { data: response } = await getPartnerSchools({
+        page: pageParam,
+        size: 20,
+        keyword: keyword || undefined,
+        country: country === "전체" ? undefined : country,
+      });
+      return response.data;
+    },
+    getNextPageParam: (result, _pages, page) =>
+      result.last ? undefined : page + 1,
+  });
+
+  const firstPage = data?.pages[0];
+  const showExamples =
+    useExamples ||
+    (!keyword && country === "전체" && firstPage?.content.length === 0);
 
   useEffect(() => {
-    if (useExamples) return;
-    let active = true;
-    const timer = setTimeout(
-      async () => {
-        try {
-          const { data } = await getPartnerSchools({
-            page,
-            size: 20,
-            keyword: keyword || undefined,
-            country: country === "전체" ? undefined : country,
-          });
-          if (!active) return;
-          const result = data.data;
-          if (
-            page === 0 &&
-            !keyword &&
-            country === "전체" &&
-            result.content.length === 0
-          ) {
-            onUseExamples(true);
-            return;
-          }
-          setSchools((current) =>
-            page === 0 ? result.content : [...current, ...result.content],
-          );
-          setLast(result.last);
-        } catch {
-          if (active) setFailed(true);
-        } finally {
-          if (active) setLoading(false);
-        }
-      },
-      page === 0 ? 250 : 0,
-    );
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [country, keyword, onUseExamples, page, retry, useExamples]);
+    if (showExamples && !useExamples) onUseExamples(true);
+  }, [showExamples, useExamples, onUseExamples]);
 
   const searchTerm = keyword.toLowerCase();
-  const visibleSchools = useExamples
+  const visibleSchools = showExamples
     ? partnerSchoolExamples.filter(
         (school) =>
           (country === "전체" || school.country === country) &&
           school.name.toLowerCase().includes(searchTerm),
       )
-    : schools;
+    : (data?.pages.flatMap((page) => page.content) ?? []);
 
   return (
     <FlatList<PartnerSchoolSummaryResponse | PartnerSchoolExample>
@@ -210,38 +205,31 @@ function PartnerSchoolResults({
         );
       }}
       ListEmptyComponent={
-        useExamples || (!loading && !failed) ? (
+        showExamples || (!isPending && !isLoadingError) ? (
           <Text style={styles.status}>조건에 맞는 파견교가 없어요.</Text>
         ) : null
       }
       ListFooterComponent={
-        useExamples ? null : loading ? (
+        showExamples ? null : isPending || isFetchingNextPage ? (
           <ActivityIndicator
             style={styles.status}
             color={Colors.primary.default}
           />
-        ) : failed ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setFailed(false);
-              setLoading(true);
-              setRetry((current) => current + 1);
-            }}
-          >
+        ) : isLoadingError ? (
+          <Pressable accessibilityRole="button" onPress={() => void refetch()}>
             <Text style={styles.status}>
               파견교를 불러오지 못했어요. 다시 시도
             </Text>
           </Pressable>
-        ) : !last && schools.length > 0 ? (
+        ) : hasNextPage ? (
           <Pressable
             accessibilityRole="button"
-            onPress={() => {
-              setLoading(true);
-              setPage((current) => current + 1);
-            }}
+            disabled={isFetching}
+            onPress={() => void fetchNextPage({ cancelRefetch: false })}
           >
-            <Text style={styles.status}>더 보기</Text>
+            <Text style={styles.status}>
+              {isFetchNextPageError ? "다시 시도" : "더 보기"}
+            </Text>
           </Pressable>
         ) : null
       }
@@ -273,10 +261,12 @@ const styles = StyleSheet.create({
   input: {
     ...fonts.body2_m_14,
     flex: 1,
+    alignSelf: "stretch",
+    minHeight: 44,
     lineHeight: undefined,
-    padding: 0,
+    paddingHorizontal: 0,
+    paddingVertical: 8,
     textAlignVertical: "center",
-    includeFontPadding: false,
     color: Colors.common.black,
   },
   label: { ...fonts.body2_m_14, flexShrink: 1, color: Colors.common.black },

@@ -82,9 +82,6 @@ export function TransactionModal({
   // UI-only selection; intentionally separate from the submitted category.
   const [selectedTag, setSelectedTag] =
     useState<(typeof expenseTags)[number]>("식비");
-  const [tagRowHeight, setTagRowHeight] = useState(
-    fonts.sub4_sb_14.lineHeight + 20,
-  );
   const { height: windowHeight } = useWindowDimensions();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
@@ -131,9 +128,7 @@ export function TransactionModal({
       visible={visible}
       onRequestClose={handleClose}
       onAfterClose={() => {
-        onChangeType("INCOME");
         setSelectedTag("식비");
-        onChangeCategory?.("FOOD");
       }}
     >
       <TouchableWithoutFeedback
@@ -190,47 +185,37 @@ export function TransactionModal({
                 </Pressable>
               </View>
 
-              <View
-                style={[styles.tagRow, isIncome && styles.hiddenTagRow]}
-                onLayout={(event) =>
-                  setTagRowHeight(event.nativeEvent.layout.height)
-                }
-                pointerEvents={isIncome ? "none" : "auto"}
-                accessibilityElementsHidden={isIncome}
-                importantForAccessibility={
-                  isIncome ? "no-hide-descendants" : "auto"
-                }
-                aria-hidden={isIncome}
-              >
-                {expenseTags.map((tag) => {
-                  const selected = category
-                    ? tagCategory[tag] === category
-                    : selectedTag === tag;
-                  return (
-                    <Pressable
-                      key={tag}
-                      accessibilityRole="radio"
-                      accessibilityLabel={tag}
-                      accessibilityState={{ checked: selected }}
-                      disabled={isIncome}
-                      onPress={() => {
-                        setSelectedTag(tag);
-                        onChangeCategory?.(tagCategory[tag]);
-                      }}
-                      style={[styles.tag, selected && styles.selectedTag]}
-                    >
-                      <Text
-                        style={[
-                          styles.tagText,
-                          selected && styles.selectedTagText,
-                        ]}
+              {!isIncome && (
+                <View style={styles.tagRow}>
+                  {expenseTags.map((tag) => {
+                    const selected = category
+                      ? tagCategory[tag] === category
+                      : selectedTag === tag;
+                    return (
+                      <Pressable
+                        key={tag}
+                        accessibilityRole="radio"
+                        accessibilityLabel={tag}
+                        accessibilityState={{ checked: selected }}
+                        onPress={() => {
+                          setSelectedTag(tag);
+                          onChangeCategory?.(tagCategory[tag]);
+                        }}
+                        style={[styles.tag, selected && styles.selectedTag]}
                       >
-                        {tag}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                        <Text
+                          style={[
+                            styles.tagText,
+                            selected && styles.selectedTagText,
+                          ]}
+                        >
+                          {tag}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
 
               <View
                 style={{ gap: 24 }}
@@ -322,12 +307,6 @@ export function TransactionModal({
                 </View>
               </View>
 
-              {isIncome && (
-                <View
-                  pointerEvents="none"
-                  style={{ height: tagRowHeight + styles.tagRow.marginBottom }}
-                />
-              )}
               <View style={{ flexDirection: "row", marginTop: 30 }}>
                 <Button
                   title={isEditing ? "수정하기" : "등록하기"}
@@ -417,13 +396,6 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 6,
     marginBottom: 16,
-  },
-  hiddenTagRow: {
-    position: "absolute",
-    left: 20,
-    right: 20,
-    top: 0,
-    opacity: 0,
   },
   tag: {
     borderRadius: 100,

@@ -70,39 +70,6 @@ const BANNER_ITEMS = [
   },
 ] as const;
 
-const HOT_NEWS_ITEMS = [
-  {
-    category: "교환정보",
-    title: "교환학생 준비\n타임라인 확 눈에 확인",
-    image: require("../../assets/images/hot-news-1.jpg"),
-  },
-  {
-    category: "교환정보",
-    title: "교환학생 놀면서도\n학점 잘 받은 방법",
-    image: require("../../assets/images/hot-news-2.jpg"),
-  },
-  {
-    category: "장학금",
-    title: "놓치면 아까운\n장학금 모음",
-    image: require("../../assets/images/hot-news-3.jpg"),
-  },
-  {
-    category: "비자 발급",
-    title: "[독일 교환학생] 비자\n신청부터 수령까지",
-    image: require("../../assets/images/departure-hot-visa.png"),
-  },
-  {
-    category: "출국 준비",
-    title: "학생 운임\n항공편 특가 및 혜택",
-    image: require("../../assets/images/departure-hot-flight.jpg"),
-  },
-  {
-    category: "출국 준비",
-    title: "출국 전\n확인해야할 리스트",
-    image: require("../../assets/images/departure-hot-checklist.jpg"),
-  },
-] as const;
-
 const BLOG_COUNTRY_GROUPS = {
   유럽권: ["전체", "독일", "프랑스", "체코", "스페인", "이탈리아"],
   미주권: ["전체", "미국", "캐나다"],
@@ -338,11 +305,10 @@ export default function HomeExploreTab({
   });
   const [newCommentText, setNewCommentText] = useState("");
   const activeBannerItems = BANNER_ITEMS;
-  const activeHotNewsItems = HOT_NEWS_ITEMS;
 
   useEffect(() => {
     let active = true;
-    void getBlogPosts({ size: 3 })
+    void getBlogPosts({ size: 5 })
       .then(({ data }) => {
         if (active) setArticles(data.data.items);
       })
@@ -569,36 +535,56 @@ export default function HomeExploreTab({
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        <View style={styles.hotSection}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.hotScroll}
-            contentContainerStyle={styles.hotContent}
-          >
-            {activeHotNewsItems.map((item) => (
-              <TouchableOpacity
-                key={item.title}
-                style={styles.hotCard}
-                activeOpacity={0.86}
-              >
-                <Image source={item.image} style={styles.hotImage} />
-                <LinearGradient
-                  colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.72)"]}
-                  locations={[0, 0.5]}
-                  style={styles.hotOverlay}
-                />
-                <View style={styles.hotCardBody}>
-                  <Text style={styles.hotCategory}>{item.category}</Text>
-                  <Text style={styles.hotCardTitle} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
+        {articles && articles.length > 0 && (
+          <View style={styles.hotSection}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.hotScroll}
+              contentContainerStyle={styles.hotContent}
+            >
+              {articles.map((article) => (
+                <TouchableOpacity
+                  key={article.id}
+                  style={styles.hotCard}
+                  activeOpacity={0.86}
+                  accessibilityRole="button"
+                  onPress={() =>
+                    router.push({
+                      pathname: "/blog/[slug]",
+                      params: { slug: article.slug },
+                    })
+                  }
+                >
+                  {article.thumbnailUrl ? (
+                    <Image
+                      source={{ uri: article.thumbnailUrl }}
+                      style={styles.hotImage}
+                    />
+                  ) : null}
+                  <LinearGradient
+                    colors={["transparent", "rgba(0,0,0,0.82)"]}
+                    locations={[0.48, 1]}
+                    style={styles.hotOverlay}
+                    pointerEvents="none"
+                  />
+                  <View style={styles.hotCardBody}>
+                    <Text style={styles.hotCardTitle} numberOfLines={2}>
+                      {article.title}
+                    </Text>
+                    {article.summary?.trim() ? (
+                      <Text style={styles.hotCardSubtitle} numberOfLines={1}>
+                        {article.summary.trim().replace(/\s+/g, " ")}
+                      </Text>
+                    ) : null}
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
+        {/* 탐색 카테고리 칩을 임시로 숨김
         <View
           style={{
             flexDirection: "row",
@@ -618,6 +604,7 @@ export default function HomeExploreTab({
             </TouchableOpacity>
           ))}
         </View>
+        */}
 
         <View style={{ marginTop: 30 }}>
           <View style={styles.sectionHeader}>
@@ -639,7 +626,7 @@ export default function HomeExploreTab({
           ) : articles.length === 0 ? (
             <Text style={styles.moreText}>공개된 아티클이 없어요.</Text>
           ) : (
-            articles.map((article) => (
+            articles.slice(0, 3).map((article) => (
               <TouchableOpacity
                 key={article.id}
                 style={styles.articleRow}
@@ -1416,13 +1403,13 @@ const styles = StyleSheet.create({
   hotContent: {
     paddingHorizontal: 20,
     paddingBottom: 0,
-    gap: 10,
+    gap: 8,
   },
   hotCard: {
     width: 160,
     height: 224,
-    backgroundColor: "#162138",
-    borderRadius: 12,
+    backgroundColor: "#DFE3E7",
+    borderRadius: 8,
     overflow: "hidden",
   },
   hotImage: {
@@ -1434,41 +1421,20 @@ const styles = StyleSheet.create({
   hotOverlay: {
     ...StyleSheet.absoluteFillObject,
   },
-  hotBookmark: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.78)",
-  },
   hotCardBody: {
     flex: 1,
     justifyContent: "flex-end",
     paddingHorizontal: 12,
     paddingBottom: 13,
   },
-  hotCategory: {
-    alignSelf: "flex-start",
-    overflow: "hidden",
-    borderRadius: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 3,
-    backgroundColor: "rgba(255,255,255,0.28)",
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
   hotCardTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#FFFFFF",
-    marginTop: 7,
-    lineHeight: 24,
-    letterSpacing: -0.64,
+    ...fonts.sub3_sb_16,
+    color: Colors.common.white,
+  },
+  hotCardSubtitle: {
+    ...fonts.caption6_r_12,
+    color: "#E3E7EC",
+    marginTop: 4,
   },
 
   // ✈️ 많이 찾는 국가

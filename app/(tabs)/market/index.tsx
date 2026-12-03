@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { ScrollToTopView } from "@/components/ui/scroll-to-top-view";
 import { MarketSortSheet } from "@/components/market/MarketSortSheet";
 import {
   compareMarketDates,
@@ -22,7 +24,6 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   TouchableOpacity,
@@ -164,10 +165,7 @@ export default function MarketPage() {
   const initialTab = tab === "ticket" ? "ticket" : "bulk";
   const [selectedTab, setSelectedTab] = useState<"bulk" | "ticket">(initialTab);
   const [likedIds, setLikedIds] = useState<number[]>([]);
-  const [items, setItems] = useState<UsedItem[]>([]);
-  const [usedItemsLoading, setUsedItemsLoading] = useState(true);
   const [tickets, setTickets] = useState<TicketTransferResponse[]>([]);
-  const [marketListError, setMarketListError] = useState("");
   const [ticketListError, setTicketListError] = useState("");
   const [ticketCurrencyMap, setTicketCurrencyMap] = useState<
     Record<string, string>
@@ -183,7 +181,6 @@ export default function MarketPage() {
   const [ticketsLoading, setTicketsLoading] = useState(true);
   const ticketLoadingMoreRef = useRef(false);
   const ticketRequestId = useRef(0);
-  const [selectedType, setSelectedType] = useState<"bulk" | "ticket">(initialTab);
   const [selectedCountry, setSelectedCountry] = useState("전체");
   const [countrySheetVisible, setCountrySheetVisible] = useState(false);
   const [sortSheetVisible, setSortSheetVisible] = useState(false);
@@ -203,10 +200,8 @@ export default function MarketPage() {
   useEffect(() => {
     if (tab === "ticket") {
       setSelectedTab("ticket");
-      setSelectedType("ticket");
     } else {
       setSelectedTab("bulk");
-      setSelectedType("bulk");
     }
   }, [tab]);
 
@@ -218,7 +213,6 @@ export default function MarketPage() {
 
       openedEditDetailRef.current = requestKey;
       setSelectedTab("bulk");
-      setSelectedType("bulk");
 
       const frame = requestAnimationFrame(() => {
         router.push({
@@ -237,7 +231,6 @@ export default function MarketPage() {
 
       openedEditDetailRef.current = requestKey;
       setSelectedTab("ticket");
-      setSelectedType("ticket");
 
       const frame = requestAnimationFrame(() => {
         router.push({
@@ -317,63 +310,61 @@ export default function MarketPage() {
     loadStoredMarketInteractions();
   }, []);
 
-  const usedItemsRequestId = useRef(0);
-  const fetchUsedItems = useCallback(
-    async (keyword = "", country = "전체") => {
-      const requestId = ++usedItemsRequestId.current;
-      setUsedItemsLoading(true);
-      try {
-        setMarketListError("");
-        const keywordText = keyword.trim();
-        const countryParam = country === "전체" ? undefined : country;
+  const [usedSearchKeyword, setUsedSearchKeyword] = useState(() => searchKeyword.trim());
 
-        // The UI groups reserved listings with items still being traded.
-        const statuses =
-          bulkFilters.status === "active"
-            ? ["SELLING", "RESERVED"]
-            : bulkFilters.status === "sold"
-              ? ["SOLD"]
-              : [undefined];
-        const searches = keywordText
-          ? [{ title: keywordText }, { content: keywordText }]
-          : [{}];
-        const responses = await Promise.all(
-          statuses.flatMap((status) =>
-            searches.map((search) =>
-              searchUsedItems({
-                ...search,
-                country: countryParam,
-                status,
-                minPrice: bulkFilters.minPrice || undefined,
-                maxPrice: bulkFilters.maxPrice ?? undefined,
-                sort: sortOrder === "newest" ? "LATEST" : "OLDEST",
-                size: 30,
-              }),
-            ),
+  useEffect(() => {
+    const timer = setTimeout(() => setUsedSearchKeyword(searchKeyword.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchKeyword]);
+
+  const {
+    data: items = [],
+    isPending: usedItemsLoading,
+    isLoadingError: usedItemsError,
+    refetch: refetchUsedItems,
+  } = useQuery({
+    queryKey: [
+      "used-items",
+      "market",
+      usedSearchKeyword,
+      selectedCountry,
+      bulkFilters.status,
+      bulkFilters.minPrice,
+      bulkFilters.maxPrice,
+      sortOrder,
+    ],
+    enabled: selectedTab === "bulk",
+    queryFn: async () => {
+      // The UI groups reserved listings with items still being traded.
+      const statuses =
+        bulkFilters.status === "active"
+          ? ["SELLING", "RESERVED"]
+          : bulkFilters.status === "sold"
+            ? ["SOLD"]
+            : [undefined];
+      const searches = usedSearchKeyword
+        ? [{ title: usedSearchKeyword }, { content: usedSearchKeyword }]
+        : [{}];
+      const responses = await Promise.all(
+        statuses.flatMap((status) =>
+          searches.map((search) =>
+            searchUsedItems({
+              ...search,
+              country: selectedCountry === "전체" ? undefined : selectedCountry,
+              status,
+              minPrice: bulkFilters.minPrice || undefined,
+              maxPrice: bulkFilters.maxPrice ?? undefined,
+              sort: sortOrder === "newest" ? "LATEST" : "OLDEST",
+              size: 30,
+            }),
           ),
-        );
-        if (requestId !== usedItemsRequestId.current) return;
-        setItems(
-          mergeUniqueById(
-            responses.map((response) => response.data.data.items ?? []),
-          ),
-        );
-      } catch (error: any) {
-        if (requestId !== usedItemsRequestId.current) return;
-        console.log(
-          "중고거래 목록 조회 실패:",
-          error.response?.data || error.message,
-        );
-        setMarketListError(
-          "중고거래 목록을 불러오지 못했어요. 잠시 후 다시 시도해주세요.",
-        );
-        setItems([]);
-      } finally {
-        if (requestId === usedItemsRequestId.current) setUsedItemsLoading(false);
-      }
+        ),
+      );
+      return mergeUniqueById(
+        responses.map((response) => response.data.data.items ?? []),
+      );
     },
-    [bulkFilters.status, bulkFilters.minPrice, bulkFilters.maxPrice, sortOrder],
-  );
+  });
 
   const fetchTickets = useCallback(
     async (cursorId?: number, keyword = "", country = "전체") => {
@@ -474,7 +465,7 @@ export default function MarketPage() {
   const handleMarketScroll = (
     event: NativeSyntheticEvent<NativeScrollEvent>,
   ) => {
-    if (selectedType !== "ticket" || event.nativeEvent.contentOffset.y <= 0) {
+    if (selectedTab !== "ticket" || event.nativeEvent.contentOffset.y <= 0) {
       return;
     }
 
@@ -509,23 +500,12 @@ export default function MarketPage() {
   );
 
   useEffect(() => {
+    if (selectedTab !== "ticket") return;
     const timer = setTimeout(() => {
-      if (selectedType === "ticket") {
-        fetchTickets(undefined, searchKeyword, selectedCountry);
-        return;
-      }
-
-      fetchUsedItems(searchKeyword, selectedCountry);
+      fetchTickets(undefined, searchKeyword, selectedCountry);
     }, 300);
-
     return () => clearTimeout(timer);
-  }, [
-    fetchTickets,
-    fetchUsedItems,
-    searchKeyword,
-    selectedCountry,
-    selectedType,
-  ]);
+  }, [fetchTickets, searchKeyword, selectedCountry, selectedTab]);
 
   const buildDraftWriteParams = (draft: MarketDraft) => ({
     editId: draft.editId,
@@ -615,7 +595,7 @@ export default function MarketPage() {
   };
 
   const handleFabPress = () => {
-    if (selectedType === "ticket") {
+    if (selectedTab === "ticket") {
       requireVerificationBefore("/market/ticket-write", openTicketWrite);
       return;
     }
@@ -819,7 +799,6 @@ export default function MarketPage() {
           ]}
           onPress={() => {
             setSelectedTab("bulk");
-            setSelectedType("bulk");
           }}
         >
           <Text
@@ -841,7 +820,6 @@ export default function MarketPage() {
           ]}
           onPress={() => {
             setSelectedTab("ticket");
-            setSelectedType("ticket");
           }}
         >
           <Text
@@ -868,8 +846,7 @@ export default function MarketPage() {
           onSelectSort={() => setSortSheetVisible(true)}
         />
       </View>
-      <ScrollView
-        style={styles.scroll}
+      <ScrollToTopView
         contentContainerStyle={[styles.content]}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
@@ -878,10 +855,10 @@ export default function MarketPage() {
         {selectedTab === "bulk" ? (
           <UsedMarketScreen
             items={filteredItems}
-            loading={usedItemsLoading && filteredItems.length === 0}
-            error={marketListError}
+            loading={usedItemsLoading}
+            error={usedItemsError ? "중고거래 목록을 불러오지 못했어요." : ""}
             hasActiveFilters={hasActiveMarketFilters(bulkFilters)}
-            onRetry={() => fetchUsedItems(searchKeyword, selectedCountry)}
+            onRetry={() => void refetchUsedItems()}
           />
         ) : (
           <TicketTransferScreen
@@ -897,7 +874,7 @@ export default function MarketPage() {
             }
           />
         )}
-      </ScrollView>
+      </ScrollToTopView>
 
       <Pressable
         accessibilityRole="button"
@@ -1028,10 +1005,6 @@ const styles = StyleSheet.create({
   },
   tradeTypeButtonActive: {
     borderBottomColor: "#252B35",
-  },
-
-  scroll: {
-    flex: 1,
   },
 
   fixedFilter: {

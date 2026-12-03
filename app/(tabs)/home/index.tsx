@@ -6,45 +6,45 @@ import { useState } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 
 export default function HomeScreen() {
-  const [selectedHomeTab, setSelectedHomeTab] = useState<"정보" | "상태" | "탐색">("정보");
+  const [selectedHomeTab, setSelectedHomeTab] = useState<
+    "정보" | "상태" | "탐색"
+  >("정보");
   return (
     <View style={styles.container}>
       <View style={styles.tabBar}>
-      <View style={styles.homeTabs}>
-        {(["정보", "상태", "탐색"] as const).map((tab) => {
-          const isSelected = selectedHomeTab === tab;
+        <View style={styles.homeTabs}>
+          {(["정보", "상태", "탐색"] as const).map((tab) => {
+            const isSelected = selectedHomeTab === tab;
 
-          return (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.homeTab, isSelected && styles.selectedHomeTab]}
-              onPress={() => setSelectedHomeTab(tab)}
-              activeOpacity={0.8}
-            >
-              <Text
-                style={[
-                  {
-                    fontSize: 22,
-                    fontWeight: "600",
-                    lineHeight: 26.4,
-                    letterSpacing: -0.88,
-                    color: isSelected ? "#000000" : "#8B95A1",
-                  },
-                ]}
+            return (
+              <TouchableOpacity
+                key={tab}
+                style={[styles.homeTab, isSelected && styles.selectedHomeTab]}
+                onPress={() => setSelectedHomeTab(tab)}
+                activeOpacity={0.8}
               >
-                {tab}
-              </Text>
-              {tab === "탐색" && (
-                <View style={styles.customTabBadge}>
-                  <Text style={styles.customTabBadgeText}>맞춤형</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-
+                <Text
+                  style={[
+                    {
+                      fontSize: 22,
+                      fontWeight: "600",
+                      lineHeight: 26.4,
+                      letterSpacing: -0.88,
+                      color: isSelected ? "#000000" : "#8B95A1",
+                    },
+                  ]}
+                >
+                  {tab}
+                </Text>
+                {tab === "탐색" && (
+                  <View style={styles.customTabBadge}>
+                    <Text style={styles.customTabBadgeText}>맞춤형</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
       <View style={styles.panel}>
         {selectedHomeTab === "정보" && (

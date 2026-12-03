@@ -88,6 +88,13 @@ export function MarketItemList({ groups }: Props) {
             style={styles.card}
           >
             <View style={styles.itemInfo}>
+              <View style={styles.tag}>
+                <Text
+                  style={[fonts.body2_m_14, { color: Colors.primary.default }]}
+                >
+                  {item.category}
+                </Text>
+              </View>
               <Text numberOfLines={1} style={fonts.sub3_sb_16}>
                 {item.name} {item.quantity}개
               </Text>
@@ -105,13 +112,6 @@ export function MarketItemList({ groups }: Props) {
               >
                 {item.description}
               </Text>
-              <View style={styles.tag}>
-                <Text
-                  style={[fonts.body2_m_14, { color: Colors.primary.default }]}
-                >
-                  {item.category}
-                </Text>
-              </View>
             </View>
             <Ionicons
               name="chevron-forward"
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     paddingHorizontal: 4,
     paddingVertical: 2,
-    marginTop: 8,
+    marginBottom: 8,
   },
   empty: { paddingVertical: 24, textAlign: "center", color: Colors.gray[6] },
   overlay: { flex: 1, justifyContent: "flex-end" },

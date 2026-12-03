@@ -542,8 +542,12 @@ export default function MarketDetailPage() {
     });
   };
 
+  const canManagePost =
+    post?.source === "local" ||
+    (currentMemberId !== null && post?.targetMemberId === currentMemberId);
+
   const handleStartChat = async () => {
-    if (!post || chatLoading) return;
+    if (!post || chatLoading || canManagePost) return;
 
     if (post.source !== "api" || typeof post.id !== "number") {
       showAlert(
@@ -829,10 +833,6 @@ export default function MarketDetailPage() {
     );
   }
 
-  const canManagePost =
-    post.source === "local" ||
-    (currentMemberId !== null && post.targetMemberId === currentMemberId);
-
   return (
     <View style={styles.container}>
       <HeaderBack
@@ -967,9 +967,13 @@ export default function MarketDetailPage() {
       >
         <Button
           onPress={handleStartChat}
-          disabled={chatLoading}
+          disabled={canManagePost || chatLoading}
+          disabledTitleColor={canManagePost ? Colors.gray[7] : undefined}
+          style={canManagePost ? { backgroundColor: Colors.gray[2] } : undefined}
           title={
-            chatLoading ? (
+            canManagePost ? (
+              "내가 작성한 글이에요"
+            ) : chatLoading ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               "채팅 시작하기"
