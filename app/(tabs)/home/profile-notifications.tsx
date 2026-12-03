@@ -2,7 +2,7 @@ import { Text } from "@/components/ui/app-text";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import { ProfileScreenHeader } from "@/components/ui/profile-screen-header";
 import {
@@ -13,7 +13,6 @@ import {
 import { NOTIFICATION_SETTINGS_STORAGE_KEY } from "@/src/notifications/push";
 import { fonts, Colors } from "@/constants/theme";
 import ChatIcon from "@/assets/icon/chat.svg";
-import ShopIcon from "@/assets/icon/shop.svg";
 import PeopleIcon from "@/assets/icon/people-line.svg";
 import CalendarIcon from "@/assets/icon/calendar.svg";
 import NoticeIcon from "@/assets/icon/notice.svg";
@@ -60,32 +59,26 @@ const notificationItems: NotificationItem[] = [
   {
     key: "chat",
     title: "채팅 알림",
-    description: "거래 알림과 동행 채팅 알림",
+    description: "거래·동행 채팅 메시지 알림",
     icon: <ChatIcon width={24} height={24} color={Colors.gray[9]} />,
   },
   {
-    key: "market",
-    title: "중고마켓 알림",
-    description: "저장한 거래글, 가격 문의, 거래 상태 알림",
-    icon: <ShopIcon width={24} height={24} color={Colors.gray[9]} />,
-  },
-  {
     key: "community",
-    title: "커뮤니티 알림",
+    title: "댓글 알림",
     description: "내 게시글에 달린 댓글과 답글 알림",
     icon: <PeopleIcon width={24} height={24} color={Colors.gray[9]} />,
   },
   {
-    key: "schedule",
-    title: "출국 준비 알림",
-    description: "체크리스트 마감일 및 준비 일정 알림",
-    icon: <CalendarIcon width={24} height={24} color={Colors.gray[9]} />,
-  },
-  {
     key: "notice",
-    title: "공지 알림",
+    title: "공지사항 알림",
     description: "서비스 공지 및 운영 알림",
     icon: <NoticeIcon width={24} height={24} color={Colors.gray[9]} />,
+  },
+  {
+    key: "schedule",
+    title: "나의 D-day 알림",
+    description: "지원 마감일, 출국일, 귀국일 알림",
+    icon: <CalendarIcon width={24} height={24} color={Colors.gray[9]} />,
   },
 ];
 
@@ -164,7 +157,7 @@ export default function ProfileNotificationsScreen() {
   );
 
   const toggleSetting = (key: NotificationKey) => {
-    if (!allEnabled) {
+    if (!allEnabled || key === "schedule") {
       return;
     }
 
@@ -208,50 +201,53 @@ export default function ProfileNotificationsScreen() {
     <View style={styles.container}>
       <ProfileScreenHeader title="알림 설정" />
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
+      <View style={styles.content}>
         <View style={styles.sectionCard}>
-          {notificationItems.map((item) => (
-            <Pressable
-              key={item.key}
-              accessibilityRole="switch"
-              accessibilityState={{
-                checked: settings[item.key],
-                disabled: !allEnabled,
-              }}
-              disabled={!allEnabled}
-              style={[styles.row, !allEnabled && styles.rowDisabled]}
-              onPress={() => toggleSetting(item.key)}
-            >
-              {item.icon}
+          {notificationItems.map((item) => {
+            const unavailable = item.key === "schedule";
+            const disabled = !allEnabled || unavailable;
+            const checked = !unavailable && settings[item.key];
 
-              <View style={styles.rowTextBox}>
-                <Text style={styles.rowTitle}>{item.title}</Text>
-                <Text style={styles.rowDesc} numberOfLines={2}>
-                  {item.description}
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.switchTrack,
-                  settings[item.key] && styles.switchTrackActive,
-                ]}
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="switch"
+                accessibilityState={{
+                  checked,
+                  disabled,
+                }}
+                disabled={disabled}
+                style={[styles.row, disabled && styles.rowDisabled]}
+                accessibilityHint={unavailable ? "준비 중인 기능이에요" : undefined}
+                onPress={() => toggleSetting(item.key)}
               >
+                {item.icon}
+
+                <View style={styles.rowTextBox}>
+                  <Text style={styles.rowTitle}>{item.title}</Text>
+                  <Text style={styles.rowDesc} numberOfLines={2}>
+                    {item.description}
+                  </Text>
+                </View>
+
                 <View
                   style={[
-                    styles.switchThumb,
-                    settings[item.key] && styles.switchThumbActive,
+                    styles.switchTrack,
+                    checked && styles.switchTrackActive,
                   ]}
-                />
-              </View>
-            </Pressable>
-          ))}
+                >
+                  <View
+                    style={[
+                      styles.switchThumb,
+                      checked && styles.switchThumbActive,
+                    ]}
+                  />
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -260,9 +256,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#FFFFFF",
-  },
-  scroll: {
-    flex: 1,
   },
   content: {
     paddingHorizontal: 16,

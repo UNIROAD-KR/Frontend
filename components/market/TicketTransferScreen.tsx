@@ -1,5 +1,4 @@
 import { Text } from "@/components/ui/app-text";
-import { ListLoadingIndicator } from "@/components/ui/list-loading-indicator";
 import { Colors, fonts } from "@/constants/theme";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -31,6 +30,33 @@ type Props = {
   onRetry: () => void;
 };
 
+function TicketListSkeleton({ loadingMore = false }: { loadingMore?: boolean }) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={
+        loadingMore ? "티켓을 더 불러오는 중이에요" : "티켓을 불러오는 중이에요"
+      }
+      accessibilityState={{ busy: true }}
+    >
+      {(loadingMore ? [0] : [0, 1, 2]).map((index) => (
+        <View key={index} style={styles.card}>
+          <View style={styles.country}>
+            <View style={[styles.flagBox, styles.skeletonBlock]} />
+            <View style={[styles.skeletonBlock, styles.skeletonLine, { width: 30 }]} />
+          </View>
+          <View style={styles.skeletonInfo}>
+            <View style={[styles.skeletonBlock, { width: "80%", height: 18 }]} />
+            <View style={[styles.skeletonBlock, styles.skeletonLine, { width: "58%" }]} />
+            <View style={[styles.skeletonBlock, styles.skeletonLine, { width: "42%" }]} />
+            <View style={[styles.skeletonBlock, { width: "32%", height: 16, marginTop: 3 }]} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function TicketTransferScreen({
   items,
   error,
@@ -40,7 +66,7 @@ export function TicketTransferScreen({
   hasActiveFilters = false,
   onLoadMore,
 }: Props) {
-  if (loading) return <ListLoadingIndicator label="티켓을 불러오는 중이에요" />;
+  if (loading) return <TicketListSkeleton />;
   return (
     <View>
       {error ? (
@@ -133,7 +159,7 @@ export function TicketTransferScreen({
               </Text>
             </Pressable>
           )}
-          {loadingMore && <ListLoadingIndicator label="티켓을 더 불러오는 중이에요" compact />}
+          {loadingMore && <TicketListSkeleton loadingMore />}
         </>
       )}
     </View>
@@ -141,6 +167,9 @@ export function TicketTransferScreen({
 }
 
 const styles = StyleSheet.create({
+  skeletonBlock: { backgroundColor: "#F0F1F3", borderRadius: 5 },
+  skeletonLine: { height: 12 },
+  skeletonInfo: { flex: 1, gap: 7 },
   card: {
     flexDirection: "row",
     alignItems: "flex-start",

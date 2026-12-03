@@ -1277,23 +1277,21 @@ export default function CommunityDetailScreen() {
             { paddingBottom: Math.max(insets.bottom, 12) },
           ]}
         >
-          {isAuthor ? (
-            <Text style={styles.ownPostHint}>내가 작성한 동행 글이에요</Text>
-          ) : (
-            <Button
-              onPress={handleStartCompanionChat}
-              disabled={chatLoading}
-              title={
-                chatLoading ? (
-                  <>
-                    <ActivityIndicator color="#FFFFFF" />
-                  </>
-                ) : (
-                  "채팅 시작하기"
-                )
-              }
-            />
-          )}
+          <Button
+            onPress={handleStartCompanionChat}
+            disabled={isAuthor || chatLoading}
+            disabledTitleColor={isAuthor ? Colors.gray[7] : undefined}
+            style={isAuthor ? { backgroundColor: Colors.gray[2] } : undefined}
+            title={
+              isAuthor ? (
+                "내가 작성한 글이에요"
+              ) : chatLoading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                "채팅 시작하기"
+              )
+            }
+          />
         </View>
       )}
 
@@ -1395,12 +1393,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: "#EEEEEE",
     backgroundColor: "#FFFFFF",
-  },
-  ownPostHint: {
-    paddingVertical: 15,
-    textAlign: "center",
-    color: "#777777",
-    fontSize: 14,
   },
   startChatButtonDisabled: { opacity: 0.6 },
   startChatButtonFill: { flex: 0, alignSelf: "stretch" },

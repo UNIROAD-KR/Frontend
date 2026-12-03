@@ -1,13 +1,24 @@
+import ChevronIcon from "@/assets/icon/Property 1=arrow2, Property 2=right.svg";
+import CommunityIcon from "@/assets/icon/actions/people-green.svg";
+import ChatIcon from "@/assets/icon/chat-fill.svg";
+import InfoIcon from "@/assets/icon/Property 1=info, Property 2=fill.svg";
+import NoticeIcon from "@/assets/icon/notice.svg";
+import NotificationIcon from "@/assets/icon/notification.svg";
+import SettingsIcon from "@/assets/icon/setting.svg";
 import { Text } from "@/components/ui/app-text";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
+import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
+  Linking,
+  Modal,
+  Platform,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   View,
@@ -17,79 +28,90 @@ import { ProfileScreenHeader } from "@/components/ui/profile-screen-header";
 import { Colors, fonts } from "@/constants/theme";
 import {
   getNotifications,
-  getUnreadNotificationCount,
-  markAllNotificationsAsRead,
   markNotificationAsRead,
   NotificationResponse,
   NotificationType,
 } from "@/src/api/notifications";
+import {
+  registerDeviceForPushNotifications,
+  requestNotificationPermission,
+} from "@/src/notifications/push";
 
 const BLUE = Colors.primary.default;
 const MUTED = Colors.gray[7];
 const LINE = Colors.gray[3];
 
-const notificationMeta: Record<
-  NotificationType,
-  {
-    icon: keyof typeof Ionicons.glyphMap;
-    label: string;
-    color: string;
-    bg: string;
-  }
-> = {
-  CHAT: {
-    icon: "chatbubble-ellipses-outline",
-    label: "채팅",
-    color: "#1D4FBA",
-    bg: "#EAF1FF",
-  },
-  MATCH: {
-    icon: "people-outline",
-    label: "매칭",
-    color: "#1D4FBA",
-    bg: "#EAF1FF",
-  },
-  LIKE: {
-    icon: "heart-outline",
-    label: "반응",
-    color: "#238451",
-    bg: "#E8F6EE",
-  },
-  COMMENT: {
-    icon: "chatbox-ellipses-outline",
-    label: "댓글",
-    color: "#238451",
-    bg: "#E8F6EE",
-  },
-  NOTICE: {
-    icon: "megaphone-outline",
-    label: "공지",
-    color: "#F28A2E",
-    bg: "#FFF1DF",
-  },
-  SYSTEM: {
-    icon: "notifications-outline",
-    label: "시스템",
-    color: "#6D4CC2",
-    bg: "#F0ECFF",
-  },
-};
+const notificationIcons = {
+  CHAT: ChatIcon,
+  MATCH: CommunityIcon,
+  LIKE: CommunityIcon,
+  COMMENT: CommunityIcon,
+  NOTICE: NoticeIcon,
+  SYSTEM: NotificationIcon,
+} satisfies Record<NotificationType, typeof NotificationIcon>;
 
-// 서버가 아직 정의되지 않은 새 알림 타입을 내려도 화면이 죽지 않도록 대비한다.
-const defaultNotificationMeta = {
-  icon: "notifications-outline" as const,
-  label: "알림",
-  color: MUTED,
-  bg: Colors.gray[2],
+const notificationIconColors: Partial<Record<NotificationType, string>> = {
+  CHAT: "#EAA400",
+  NOTICE: "#F03B89",
 };
 
 export default function NotificationsScreen() {
   const [notifications, setNotifications] = useState<NotificationResponse[]>(
     [],
   );
-  const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [notificationPermissionGranted, setNotificationPermissionGranted] =
+    useState<boolean | null>(null);
+  const [showPermissionModal, setShowPermissionModal] = useState(false);
+  const [requestingPermission, setRequestingPermission] = useState(false);
+  const showPermissionBanner = notificationPermissionGranted === false;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === "web") return;
+
+      let active = true;
+      const checkPermission = async () => {
+        try {
+          const { granted } = await Notifications.getPermissionsAsync();
+          if (active) setNotificationPermissionGranted(granted);
+        } catch {
+          if (active) setNotificationPermissionGranted(null);
+        }
+      };
+
+      void checkPermission();
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state === "active") void checkPermission();
+      });
+      return () => {
+        active = false;
+        subscription.remove();
+      };
+    }, []),
+  );
+
+  const enableNotifications = async () => {
+    if (requestingPermission) return;
+    setRequestingPermission(true);
+    try {
+      if (Platform.OS === "web") {
+        router.push("/notification-settings");
+      } else if (await requestNotificationPermission()) {
+        setNotificationPermissionGranted(true);
+        setShowPermissionModal(false);
+        await registerDeviceForPushNotifications();
+      } else {
+        const { canAskAgain } = await Notifications.getPermissionsAsync();
+        if (!canAskAgain) await Linking.openSettings();
+      }
+      setShowPermissionModal(false);
+    } catch {
+      Alert.alert("알림 설정 실패", "잠시 후 다시 시도해 주세요.");
+    } finally {
+      setRequestingPermission(false);
+    }
+  };
 
   const fetchNotifications = useCallback(async (showSpinner = false) => {
     if (showSpinner) {
@@ -97,32 +119,17 @@ export default function NotificationsScreen() {
     }
 
     try {
-      const [listResponse, countResponse] = await Promise.all([
-        getNotifications({ page: 0, size: 30, sort: ["createdAt,desc"] }),
-        getUnreadNotificationCount(),
-      ]);
-
-      const items = listResponse.data.data.content ?? [];
-      if (__DEV__) {
-        console.log("[Notifications][List] 조회 결과:", {
-          unreadCount: countResponse.data.data.count,
-          totalElements: listResponse.data.data.totalElements,
-          items: items.map(({ notificationId, type, read, referenceId }) => ({
-            notificationId,
-            type,
-            read,
-            referenceId,
-          })),
-        });
-      }
-      setNotifications(items);
-      setUnreadCount(countResponse.data.data.count ?? 0);
+      const response = await getNotifications({
+        page: 0,
+        size: 30,
+        sort: ["createdAt,desc"],
+      });
+      setNotifications(response.data.data.content ?? []);
     } catch (error: any) {
       console.log("알림 조회 실패:", error.response?.data || error.message);
       Alert.alert("알림 조회 실패", "알림을 불러오지 못했습니다.");
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
@@ -137,28 +144,6 @@ export default function NotificationsScreen() {
       return () => clearInterval(timer);
     }, [fetchNotifications]),
   );
-
-  const refresh = () => {
-    setRefreshing(true);
-    fetchNotifications();
-  };
-
-  const markAllAsRead = async () => {
-    if (unreadCount === 0) {
-      return;
-    }
-
-    try {
-      await markAllNotificationsAsRead();
-      await fetchNotifications();
-    } catch (error: any) {
-      console.log(
-        "전체 알림 읽음 처리 실패:",
-        error.response?.data || error.message,
-      );
-      Alert.alert("처리 실패", "알림 읽음 처리에 실패했습니다.");
-    }
-  };
 
   const openNotification = async (item: NotificationResponse) => {
     try {
@@ -224,9 +209,10 @@ export default function NotificationsScreen() {
           <Pressable
             accessibilityRole="button"
             style={styles.headerAction}
-            onPress={markAllAsRead}
+            accessibilityLabel="알림 설정"
+            onPress={() => router.push("/notification-settings")}
           >
-            <Text style={styles.headerActionText}>모두 읽음</Text>
+            <SettingsIcon width={24} height={24} color={Colors.gray[11]} />
           </Pressable>
         }
       />
@@ -235,21 +221,20 @@ export default function NotificationsScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={refresh} />
-        }
       >
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryIconBox}>
-            <Ionicons name="notifications-outline" size={25} color={BLUE} />
-          </View>
-          <View style={styles.summaryTextBox}>
-            <Text style={styles.summaryTitle}>받은 알림</Text>
-            <Text style={styles.summaryDesc}>
-              읽지 않은 알림 {unreadCount}개가 있어요.
+        {showPermissionBanner && (
+          <Pressable
+            style={styles.permissionBanner}
+            accessibilityRole="button"
+            onPress={() => setShowPermissionModal(true)}
+          >
+            <InfoIcon width={18} height={18} color={Colors.gray[6]} />
+            <Text style={styles.permissionBannerText}>
+              알림 받기를 설정하고 유용한 알림들을 받아보세요
             </Text>
-          </View>
-        </View>
+            <ChevronIcon width={16} height={16} color={Colors.gray[6]} />
+          </Pressable>
+        )}
 
         <View style={styles.list}>
           {loading ? (
@@ -270,24 +255,32 @@ export default function NotificationsScreen() {
             </View>
           ) : (
             notifications.map((item) => {
-              const meta =
-                notificationMeta[item.type] ?? defaultNotificationMeta;
+              const Icon = notificationIcons[item.type] ?? NotificationIcon;
+              const iconColor = notificationIconColors[item.type] ?? Colors.gray[8];
+              const fill = Icon === NoticeIcon || Icon === NotificationIcon
+                ? iconColor
+                : undefined;
 
               return (
                 <Pressable
                   key={item.notificationId}
-                  style={[styles.card, !item.read && styles.unreadCard]}
+                  style={styles.card}
+                  accessibilityRole="button"
+                  accessibilityLabel={[item.title, item.content, formatTime(item.createdAt), !item.read && "읽지 않음"].filter(Boolean).join(", ")}
                   onPress={() => openNotification(item)}
                 >
-                  <View
-                    style={[styles.cardIconBox, { backgroundColor: meta.bg }]}
-                  >
-                    <Ionicons name={meta.icon} size={21} color={meta.color} />
+                  <View style={styles.cardIconBox}>
+                    <Icon
+                      width={26}
+                      height={26}
+                      color={iconColor}
+                      fill={fill}
+                    />
                   </View>
 
                   <View style={styles.cardTextBox}>
                     <View style={styles.cardTopRow}>
-                      <Text style={styles.cardTitle}>{item.title}</Text>
+                      <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
                       <Text style={styles.cardTime}>
                         {formatTime(item.createdAt)}
                       </Text>
@@ -295,23 +288,78 @@ export default function NotificationsScreen() {
                     <Text style={styles.cardBody} numberOfLines={2}>
                       {item.content}
                     </Text>
-                    <View style={styles.cardBottomRow}>
-                      <View
-                        style={[styles.badge, { backgroundColor: meta.bg }]}
-                      >
-                        <Text style={[styles.badgeText, { color: meta.color }]}>
-                          {meta.label}
-                        </Text>
-                      </View>
-                      {!item.read && <View style={styles.unreadDot} />}
-                    </View>
                   </View>
+                  {!item.read && <View style={styles.unreadDot} />}
                 </Pressable>
               );
             })
           )}
         </View>
       </ScrollView>
+
+      <Modal
+        transparent
+        visible={showPermissionModal}
+        animationType="fade"
+        onRequestClose={() => {
+          if (!requestingPermission) setShowPermissionModal(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <ScrollView
+            bounces={false}
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalScrollContent}
+          >
+            <View style={styles.modalCard} accessibilityViewIsModal>
+              <Text style={styles.modalTitle} accessibilityRole="header">
+                필요한 정보를 알려드려요
+              </Text>
+              <View style={styles.modalInfo}>
+                <View style={styles.modalIcon}>
+                  <NotificationIcon width={26} height={26} color="#FFFFFF" fill="#FFFFFF" />
+                </View>
+                <View style={styles.cardTextBox}>
+                  <Text style={styles.modalInfoTitle}>UNIROAD 알림</Text>
+                  <Text style={styles.modalInfoDescription}>
+                    광고성 이벤트 및 정보 알림
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.modalNotes}>
+                <Text style={styles.modalNote}>
+                  •  푸시알림은 내 프로필의 알림 설정에서 변경할 수 있어요.
+                </Text>
+                <Text style={styles.modalNote}>
+                  •  알림을 허용하면 UNIROAD의 이벤트와 유용한 정보를 받아볼 수 있어요.
+                </Text>
+              </View>
+              <View style={styles.modalButtons}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={requestingPermission}
+                  style={[styles.modalButton, styles.declineButton]}
+                  onPress={() => setShowPermissionModal(false)}
+                >
+                  <Text style={styles.declineText}>거부하기</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={requestingPermission}
+                  style={[styles.modalButton, styles.acceptButton]}
+                  onPress={() => void enableNotifications()}
+                >
+                  {requestingPermission ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.acceptText}>알림 받기</Text>
+                  )}
+                </Pressable>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -322,57 +370,32 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.common.white,
   },
   headerAction: {
-    minHeight: 34,
-    paddingHorizontal: 4,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerActionText: {
-    ...fonts.body2_m_14,
-    color: BLUE,
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 130,
-  },
-  summaryCard: {
-    minHeight: 72,
-    borderRadius: 8,
-    backgroundColor: Colors.gray[1],
-    borderWidth: 1,
-    borderColor: LINE,
-    paddingHorizontal: 13,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  summaryIconBox: {
     width: 40,
     height: 40,
-    borderRadius: 9,
-    backgroundColor: "#EAF0FF",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
   },
-  summaryTextBox: {
+  scroll: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40 },
+  permissionBanner: {
+    minHeight: 44,
+    marginBottom: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: LINE,
+    backgroundColor: Colors.gray[1],
+  },
+  permissionBannerText: {
     flex: 1,
-  },
-  summaryTitle: {
-    ...fonts.sub3_sb_16,
-    color: Colors.gray[11],
-  },
-  summaryDesc: {
-    marginTop: 3,
     ...fonts.caption3_m_13,
     color: MUTED,
   },
   list: {
-    marginTop: 14,
     gap: 8,
   },
   stateBox: {
@@ -404,26 +427,26 @@ const styles = StyleSheet.create({
   },
   card: {
     minHeight: 82,
-    borderRadius: 8,
+    borderRadius: 14,
     backgroundColor: Colors.common.white,
-    borderWidth: 1,
-    borderColor: LINE,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     flexDirection: "row",
     alignItems: "center",
-  },
-  unreadCard: {
-    borderColor: "#C8D5FF",
-    backgroundColor: "#FAFBFF",
+    gap: 14,
+    shadowColor: "#0F2042",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 5,
+    elevation: 2,
   },
   cardIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 9,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: Colors.gray[2],
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
   },
   cardTextBox: {
     flex: 1,
@@ -438,7 +461,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     flex: 1,
-    ...fonts.body2_m_14,
+    ...fonts.body1_m_16,
     color: Colors.gray[11],
   },
   cardTime: {
@@ -447,27 +470,70 @@ const styles = StyleSheet.create({
   },
   cardBody: {
     marginTop: 4,
-    ...fonts.caption3_m_13,
+    ...fonts.caption6_r_12,
     color: MUTED,
   },
-  cardBottomRow: {
-    marginTop: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  badge: {
-    borderRadius: 5,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  badgeText: {
-    ...fonts.caption4_m_12,
-  },
   unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    position: "absolute",
+    top: 10,
+    right: 12,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: BLUE,
   },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.60)" },
+  modalScroll: { flex: 1 },
+  modalScrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 32,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 400,
+    borderRadius: 14,
+    padding: 20,
+    paddingVertical: 28,
+    backgroundColor: Colors.common.white,
+  },
+  modalTitle: {
+    ...fonts.title4_sb_24,
+    color: Colors.gray[11],
+    marginBottom: 20,
+  },
+  modalInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: Colors.gray[2],
+  },
+  modalIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: BLUE,
+  },
+  modalInfoTitle: { ...fonts.sub3_sb_16, color: Colors.gray[11] },
+  modalInfoDescription: { ...fonts.caption6_r_12, color: MUTED, marginTop: 4 },
+  modalNotes: { gap: 10, marginTop: 16 },
+  modalNote: { ...fonts.caption3_m_13, color: MUTED },
+  modalButtons: { flexDirection: "row", gap: 4, marginTop: 24 },
+  modalButton: {
+    flex: 1,
+    minHeight: 52,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  declineButton: { borderWidth: 1, borderColor: BLUE },
+  acceptButton: { backgroundColor: BLUE },
+  declineText: { ...fonts.sub3_sb_16, color: BLUE },
+  acceptText: { ...fonts.sub3_sb_16, color: Colors.common.white },
 });

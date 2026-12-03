@@ -135,7 +135,36 @@ export default function FreePostList({
   );
 }
 
+export function FreePostListSkeleton({ loadingMore = false }: { loadingMore?: boolean }) {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 768;
+
+  return (
+    <View
+      accessible
+      accessibilityLabel={
+        loadingMore ? "게시글을 더 불러오는 중이에요" : "게시글을 불러오는 중이에요"
+      }
+      accessibilityState={{ busy: true }}
+      style={[styles.boardList, isWide && styles.gridList]}
+    >
+      {(loadingMore ? [0] : [0, 1, 2, 3]).map((index) => (
+        <View key={index} style={[styles.boardCard, isWide && styles.gridCard]}>
+          <View style={styles.skeletonText}>
+            <View style={[styles.skeletonBlock, { width: "72%", height: 16 }]} />
+            <View style={[styles.skeletonBlock, { width: "88%", height: 12 }]} />
+            <View style={[styles.skeletonBlock, { width: "48%", height: 12 }]} />
+          </View>
+          <View style={[styles.boardThumbnail, styles.skeletonBlock]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  skeletonText: { flex: 1, gap: 7 },
+  skeletonBlock: { backgroundColor: "#F0F1F3", borderRadius: 5 },
   categoryTag: {
     backgroundColor: "#EAF3FF",
     paddingHorizontal: 4,

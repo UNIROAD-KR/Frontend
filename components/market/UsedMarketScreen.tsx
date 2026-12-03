@@ -1,5 +1,4 @@
 import { Text } from "@/components/ui/app-text";
-import { ListLoadingIndicator } from "@/components/ui/list-loading-indicator";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Image, Pressable, StyleSheet, View } from "react-native";
@@ -35,11 +34,32 @@ export function UsedMarketScreen({
   onRetry,
   hasActiveFilters = false,
 }: Props) {
-  if (loading) return <ListLoadingIndicator label="거래글을 불러오는 중이에요" />;
+  if (loading)
+    return (
+      <View
+        accessible
+        accessibilityLabel="거래글을 불러오는 중이에요"
+        accessibilityState={{ busy: true }}
+        style={styles.grid}
+      >
+        {[0, 1, 2, 3].map((index) => (
+          <View key={index} style={styles.card}>
+            <View style={styles.thumbnail} />
+            <View style={[styles.skeletonLine, styles.skeletonTitle]} />
+            <View style={[styles.skeletonLine, { width: "55%" }]} />
+            <View style={[styles.skeletonLine, { width: "62%" }]} />
+            <View style={[styles.skeletonLine, styles.skeletonPrice]} />
+          </View>
+        ))}
+      </View>
+    );
   if (error && !items.length) {
     return (
       <Pressable accessibilityRole="button" onPress={onRetry}>
-        <EmptyState title="거래글 조회 실패" description="눌러서 다시 시도해 주세요." />
+        <EmptyState
+          title="거래글 조회 실패"
+          description="잠시 후 다시 시도해 주세요."
+        />
       </Pressable>
     );
   }
@@ -178,6 +198,14 @@ const styles = StyleSheet.create({
     rowGap: 18,
   },
   card: { width: "49%", minWidth: 0 },
+  skeletonLine: {
+    height: 12,
+    borderRadius: 4,
+    backgroundColor: "#F0F1F3",
+    marginTop: 6,
+  },
+  skeletonTitle: { width: "75%", height: 16, marginTop: 10 },
+  skeletonPrice: { width: "38%", height: 16, marginTop: 8 },
   thumbnail: {
     width: "100%",
     aspectRatio: 1,

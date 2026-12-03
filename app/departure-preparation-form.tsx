@@ -1,3 +1,5 @@
+import { PackingImportList } from "@/components/management/packing-import-list";
+import { CountryFlag } from "@/components/ui/country-flag";
 import { CountrySelectionSheet } from "@/components/ui/country-selection-sheet";
 import { AppBackButton } from "@/components/ui/app-back-button";
 import { Text } from "@/components/ui/app-text";
@@ -8,6 +10,9 @@ import InputField from "@/components/ui/input-field";
 import { Colors, commonStyles, fonts } from "@/constants/theme";
 import {
   createPreparation,
+  mergePackingGroups,
+  preparePackingImport,
+  type DeparturePreparation,
   loadPreparations,
   savePreparations,
   SCHEDULE_TYPES,
@@ -15,7 +20,7 @@ import {
 } from "@/src/storage/departurePreparations";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
@@ -31,7 +36,6 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import ArrowRightIcon from "@/assets/icon/arrow-right.svg";
-import XIcon from "@/assets/icon/x-icon.svg";
 import {
   BottomSheetModal,
   BottomSheetView,
@@ -54,6 +58,9 @@ export default function DeparturePreparationFormScreen() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [packageVisible, setPackageVisible] = useState(false);
+  const [packingSource, setPackingSource] = useState<DeparturePreparation | null>(null);
+  const [editingPreparation, setEditingPreparation] = useState<DeparturePreparation | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(true);
   const busy = useRef(false);
   const insets = useSafeAreaInsets();
 
@@ -68,6 +75,7 @@ export default function DeparturePreparationFormScreen() {
           setLoadError("일정을 찾을 수 없어요.");
           return;
         }
+        setEditingPreparation(list);
         setTitle(list.title);
         setScheduleType(list.scheduleType ?? "여행");
         setCountry(list.country);
@@ -84,6 +92,26 @@ export default function DeparturePreparationFormScreen() {
       active = false;
     };
   }, [id]);
+
+  const packingPreview = useMemo(() => {
+    if (!packingSource) return [];
+    const destination = editingPreparation
+      ? { ...editingPreparation, scheduleType }
+      : createPreparation({
+          scheduleType,
+          title: "",
+          country: "",
+          university: "",
+          departureDate: "",
+        });
+    return preparePackingImport(packingSource, destination);
+  }, [editingPreparation, packingSource, scheduleType]);
+  const packingCount = packingPreview.reduce((count, group) => count + group.items.length, 0);
+
+  const openPackingPicker = () => {
+    Keyboard.dismiss();
+    setPackageVisible(true);
+  };
 
   const valid =
     !!title.trim() &&
@@ -106,17 +134,19 @@ export default function DeparturePreparationFormScreen() {
         region: region.trim(),
         departureDate,
       };
-      if (id) {
-        if (!lists.some((list) => list.id === id)) throw new Error("missing");
-        await savePreparations(
-          lists.map((list) => (list.id === id ? { ...list, ...fields } : list)),
-        );
-        router.back();
-      } else {
-        const list = createPreparation({ ...fields, university: "" });
-        await savePreparations([...lists, list]);
-        router.dismissTo("/management?tab=departure");
+      const existing = id ? lists.find((list) => list.id === id) : undefined;
+      if (id && !existing) throw new Error("missing");
+      const list = existing
+        ? { ...existing, ...fields }
+        : createPreparation({ ...fields, university: "" });
+      if (packingSource) {
+        list.groups = mergePackingGroups(list.groups, preparePackingImport(packingSource, list));
       }
+      await savePreparations(existing
+        ? lists.map((entry) => entry.id === id ? list : entry)
+        : [...lists, list]);
+      if (existing) router.back();
+      else router.dismissTo("/management?tab=departure");
     } catch {
       setError("일정을 저장하지 못했어요. 다시 시도해주세요.");
     } finally {
@@ -283,28 +313,70 @@ export default function DeparturePreparationFormScreen() {
                 required={false}
                 marginBottom={6}
               />
-              <Pressable
-                style={styles.select}
-                accessibilityRole="button"
-                accessibilityLabel="준비물 불러오기"
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setPackageVisible(true);
-                }}
-              >
-                <Text style={[fonts.body1_m_16, { color: Colors.gray[11] }]}>
-                  내 항목 불러오기
-                </Text>
-                <ArrowRightIcon width={22} height={22} color={Colors.gray[5]} />
-              </Pressable>
-              <Text
-                style={[
-                  fonts.caption5_r_13,
-                  { color: Colors.gray[7], marginTop: 4, marginLeft: 8 },
-                ]}
-              >
-                미리 만든 준비물을 불러올 수 있습니다.
-              </Text>
+              {packingSource ? (
+                <View style={styles.packingCard}>
+                  <View style={styles.packingRow}>
+                    <CountryFlag country={packingSource.country} width={32} height={32} />
+                    <View style={styles.sourceText}>
+                      <Text style={fonts.sub3_sb_16}>{packingSource.title}</Text>
+                      <Text style={styles.sourceMeta}>
+                        {packingSource.departureDate.replaceAll("-", ".")} · 준비물 {packingCount}개
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="불러올 일정 변경"
+                      disabled={saving}
+                      onPress={openPackingPicker}
+                      hitSlop={6}
+                    >
+                      <Text style={styles.change}>변경</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="준비물 불러오기 선택 취소"
+                      disabled={saving}
+                      onPress={() => setPackingSource(null)}
+                      hitSlop={6}
+                    >
+                      <Ionicons name="close" size={20} color={Colors.gray[7]} />
+                    </Pressable>
+                  </View>
+                  <Pressable
+                    style={[styles.packingRow, styles.previewHeader]}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: previewOpen }}
+                    onPress={() => setPreviewOpen((open) => !open)}
+                  >
+                    <Text style={[fonts.sub4_sb_14, styles.sourceText]}>가져올 준비물</Text>
+                    <Ionicons name={previewOpen ? "chevron-up" : "chevron-down"} size={16} color={Colors.gray[7]} />
+                  </Pressable>
+                  {previewOpen && (
+                    <View style={styles.previewList}>
+                      {packingCount === 0 ? (
+                        <Text style={styles.sourceMeta}>새로 가져올 준비물이 없어요.</Text>
+                      ) : packingPreview.map((group) => (
+                        <View key={group.id} style={styles.previewGroup}>
+                          <Text style={styles.previewCategory}>{group.title}</Text>
+                          {group.items.map((item) => (
+                            <Text key={item.id} style={styles.previewItem}>{item.title}</Text>
+                          ))}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <Pressable
+                  style={styles.select}
+                  accessibilityRole="button"
+                  disabled={saving}
+                  onPress={openPackingPicker}
+                >
+                  <Text style={[fonts.body1_m_16, { color: Colors.gray[11] }]}>내 항목 불러오기</Text>
+                  <ArrowRightIcon width={22} height={22} color={Colors.gray[5]} />
+                </Pressable>
+              )}
             </View>
             {!!error && (
               <Text accessibilityRole="alert" style={styles.error}>
@@ -353,21 +425,18 @@ export default function DeparturePreparationFormScreen() {
               { paddingBottom: Math.max(insets.bottom, 16) },
             ]}
           >
-            <View style={styles.handle} />
-            <View style={styles.sheetHeader}>
-              <Text style={fonts.title4_sb_24}>내 항목 불러오기</Text>
-              <Pressable
-                onPress={() => setPackageVisible(false)}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="닫기"
-              >
-                <XIcon
-                  style={{ width: 24, height: 24 }}
-                  color={Colors.common.black}
-                />
-              </Pressable>
-            </View>
+            {packageVisible && (
+              <PackingImportList
+                excludeId={id}
+                selectedId={packingSource?.id}
+                onClose={() => setPackageVisible(false)}
+                onSelect={(source) => {
+                  setPackingSource(source);
+                  setPreviewOpen(true);
+                  setPackageVisible(false);
+                }}
+              />
+            )}
           </BottomSheetView>
         </View>
       </BottomSheetModal>
@@ -377,12 +446,6 @@ export default function DeparturePreparationFormScreen() {
 
 const styles = StyleSheet.create({
   header: { ...commonStyles.header, paddingHorizontal: 16 },
-  sheetHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-  },
   headerSide: { width: 68 },
   action: { color: Colors.primary.default, textAlign: "right" },
   actionDisabled: { color: Colors.gray[5] },
@@ -415,20 +478,28 @@ const styles = StyleSheet.create({
   },
   overlay: { flex: 1, justifyContent: "flex-end" },
   sheet: {
-    height: "88%",
+    height: "72%",
+    paddingTop: 12,
+    gap: 12,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 24,
   },
-  handle: {
-    width: 72,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.gray[4],
-    alignSelf: "center",
-    marginTop: 8,
-    marginBottom: 26,
+  packingCard: {
+    borderWidth: 1,
+    borderColor: Colors.gray[3],
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingTop: 14,
   },
-
+  packingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  previewHeader: { marginTop: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.gray[3] },
+  previewList: { gap: 12, paddingBottom: 14 },
+  previewGroup: { gap: 4 },
+  previewCategory: { ...fonts.caption3_m_13, color: Colors.gray[7] },
+  previewItem: { ...fonts.body2_m_14, color: Colors.gray[10] },
+  sourceText: { flex: 1, gap: 4 },
+  sourceMeta: { ...fonts.caption5_r_13, color: Colors.gray[6] },
+  change: { ...fonts.body2_m_14, color: Colors.primary.default },
   error: { ...fonts.caption3_m_13, color: Colors.error.normal, padding: 16 },
 });

@@ -7,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { Platform } from "react-native";
 import "react-native-reanimated";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import {
   registerDeviceForPushNotifications,
@@ -19,6 +20,8 @@ import { FadeToastHost } from "@/components/ui/fade-toast";
 if (Platform.OS !== "web") {
   void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 }
+
+const queryClient = new QueryClient();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useAppFonts();
@@ -54,80 +57,82 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
-    <ThemeProvider value={DefaultTheme}>
-      <ChatListSettingsProvider>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          animation: "slide_from_right",
-          gestureEnabled: true,
-          fullScreenGestureEnabled: true,
-        }}
-      >
-        <Stack.Screen name="login" />
-        <Stack.Screen
-          name="market/ticket-preview"
-          options={{ animation: "slide_from_right" }}
-        />
-        <Stack.Screen
-          name="market/write"
-          options={{ animation: "slide_from_right", gestureEnabled: false }}
-        />
-        <Stack.Screen
-          name="market/ticket-write"
-          options={{ animation: "slide_from_right" }}
-        />
-        <Stack.Screen
-          name="signup"
-          options={{
-            gestureEnabled: true,
-            fullScreenGestureEnabled: true,
-          }}
-        />
-        <Stack.Screen name="signup-success" />
-        <Stack.Screen name="verification-consent" />
-        <Stack.Screen name="verification" />
-        <Stack.Screen name="verification-complete" />
-        <Stack.Screen name="onboarding/consent" />
-        <Stack.Screen name="onboarding/profile-setup" />
-        <Stack.Screen name="onboarding/nickname" />
-        <Stack.Screen name="onboarding/profile" />
-        <Stack.Screen name="onboarding/university" />
-        <Stack.Screen name="onboarding/country" />
-        <Stack.Screen name="onboarding/interests" />
-        <Stack.Screen name="onboarding/dispatched-country" />
-        <Stack.Screen name="onboarding/dispatched-interests" />
-        <Stack.Screen name="onboarding/complete" />
-        <Stack.Screen
-          name="(tabs)"
-          options={{
-            gestureEnabled: false,
-            fullScreenGestureEnabled: false,
-          }}
-        />
-        <Stack.Screen name="liked-posts" />
-        <Stack.Screen name="profile-posts" />
-        <Stack.Screen name="account-settings" />
-        <Stack.Screen name="notification-settings" />
-        <Stack.Screen
-          name="notifications"
-          options={{ animation: "slide_from_right" }}
-        />
-        <Stack.Screen name="more-menu" />
-        <Stack.Screen name="modal" options={{ presentation: "modal" }} />
-        <Stack.Screen
-          name="sns-signup"
-          options={{
-            gestureEnabled: true,
-            fullScreenGestureEnabled: true,
-          }}
-        />
-        <Stack.Screen name="id-login" />
-      </Stack>
-      </ChatListSettingsProvider>
-      <FadeToastHost />
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider value={DefaultTheme}>
+        <ChatListSettingsProvider>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: "slide_from_right",
+              gestureEnabled: true,
+              fullScreenGestureEnabled: true,
+            }}
+          >
+            <Stack.Screen name="login" />
+            <Stack.Screen
+              name="market/ticket-preview"
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="market/write"
+              options={{ animation: "slide_from_right", gestureEnabled: false }}
+            />
+            <Stack.Screen
+              name="market/ticket-write"
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen
+              name="signup"
+              options={{
+                gestureEnabled: true,
+                fullScreenGestureEnabled: true,
+              }}
+            />
+            <Stack.Screen name="signup-success" />
+            <Stack.Screen name="verification-consent" />
+            <Stack.Screen name="verification" />
+            <Stack.Screen name="verification-complete" />
+            <Stack.Screen name="onboarding/consent" />
+            <Stack.Screen name="onboarding/profile-setup" />
+            <Stack.Screen name="onboarding/nickname" />
+            <Stack.Screen name="onboarding/profile" />
+            <Stack.Screen name="onboarding/university" />
+            <Stack.Screen name="onboarding/country" />
+            <Stack.Screen name="onboarding/interests" />
+            <Stack.Screen name="onboarding/dispatched-country" />
+            <Stack.Screen name="onboarding/dispatched-interests" />
+            <Stack.Screen name="onboarding/complete" />
+            <Stack.Screen
+              name="(tabs)"
+              options={{
+                gestureEnabled: false,
+                fullScreenGestureEnabled: false,
+              }}
+            />
+            <Stack.Screen name="liked-posts" />
+            <Stack.Screen name="profile-posts" />
+            <Stack.Screen name="account-settings" />
+            <Stack.Screen name="notification-settings" />
+            <Stack.Screen
+              name="notifications"
+              options={{ animation: "slide_from_right" }}
+            />
+            <Stack.Screen name="more-menu" />
+            <Stack.Screen name="modal" options={{ presentation: "modal" }} />
+            <Stack.Screen
+              name="sns-signup"
+              options={{
+                gestureEnabled: true,
+                fullScreenGestureEnabled: true,
+              }}
+            />
+            <Stack.Screen name="id-login" />
+          </Stack>
+        </ChatListSettingsProvider>
+        <FadeToastHost />
 
-      <StatusBar style="dark" />
-    </ThemeProvider>
+        <StatusBar style="dark" />
+      </ThemeProvider>
+    </QueryClientProvider>
   );
 }

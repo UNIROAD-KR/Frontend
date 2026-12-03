@@ -90,6 +90,7 @@ export function CountrySelectionSheet({
           {selectionMode === "confirm" && (
             <Button
               title="선택하기"
+              style={styles.confirmButton}
               disabled={!draftCountry}
               onPress={() => {
                 onSelect(draftCountry);
@@ -229,6 +230,7 @@ export function CountrySelectionList({
 }
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: "flex-end" },
+  confirmButton: { flex: 0, flexShrink: 0 },
   sheet: {
     height: "88%",
     borderTopLeftRadius: 24,

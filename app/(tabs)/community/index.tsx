@@ -9,7 +9,9 @@ import {
   BottomSheetModal,
   BottomSheetView,
 } from "@/components/ui/bottom-sheet";
-import { useFocusEffect } from "@react-navigation/native";
+import { ScrollToTopView } from "@/components/ui/scroll-to-top-view";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, {
   useCallback,
@@ -31,18 +33,16 @@ import {
 } from "react-native-safe-area-context";
 
 import {
-  CompanionPostResponse,
   getCompanionPosts,
 } from "../../../src/api/companion";
-import { CompanionPostCard } from "@/components/community/CompanionPostCard";
-import { ListLoadingIndicator } from "@/components/ui/list-loading-indicator";
+import { CompanionPostCard, CompanionPostSkeleton } from "@/components/community/CompanionPostCard";
 import {
   FreePostSummaryResponse,
   getFreePosts,
 } from "../../../src/api/freePosts";
 import { Colors, commonStyles, fonts } from "@/constants/theme";
 import { BLUE } from "../../../src/data/community";
-import FreePostList from "@/components/profile/FreePostList";
+import FreePostList, { FreePostListSkeleton } from "@/components/profile/FreePostList";
 import {
   CompanionFilterSheet,
   emptyCompanionFilters,
@@ -146,21 +146,12 @@ export default function CommunityScreen() {
   const [boardSortSheetVisible, setBoardSortSheetVisible] = useState(false);
   const [boardPosts, setBoardPosts] = useState<FreePostSummaryResponse[]>([]);
   const [boardLoadError, setBoardLoadError] = useState(false);
-  const [companionPosts, setCompanionPosts] = useState<CompanionPostResponse[]>(
-    [],
-  );
   const [boardNextCursorId, setBoardNextCursorId] = useState<number | null>(
     null,
   );
-  const [companionNextCursorId, setCompanionNextCursorId] = useState<
-    number | null
-  >(null);
   const [boardHasNext, setBoardHasNext] = useState(false);
-  const [companionHasNext, setCompanionHasNext] = useState(false);
   const [boardLoading, setBoardLoading] = useState(true);
-  const [companionLoading, setCompanionLoading] = useState(true);
   const [loadingMoreBoard, setLoadingMoreBoard] = useState(false);
-  const [loadingMoreCompanion, setLoadingMoreCompanion] = useState(false);
   const didMountRef = useRef(false);
   const boardKeywordRef = useRef("");
   const selectedBoardStatusRef = useRef(selectedBoardStatus);
@@ -204,36 +195,35 @@ export default function CommunityScreen() {
     [],
   );
 
-  const loadCompanionPosts = useCallback(
-    async (cursorId?: number, append = false) => {
-      try {
-        const companionResponse = await getCompanionPosts({
-          cursorId,
-          size: COMMUNITY_PAGE_SIZE,
-        });
-        const cursorData = companionResponse.data.data;
-        const nextItems = cursorData?.items ?? [];
-
-        setCompanionPosts((prev) =>
-          append ? [...prev, ...nextItems] : nextItems,
-        );
-        setCompanionNextCursorId(cursorData?.nextCursorId ?? null);
-        setCompanionHasNext(cursorData?.hasNext ?? false);
-      } catch (error: any) {
-        console.log(
-          "동행 구하기 목록 조회 실패:",
-          error.response?.data || error.message,
-        );
-      } finally {
-        if (!append) setCompanionLoading(false);
-      }
+  const isFocused = useIsFocused();
+  const {
+    data: companionData,
+    isPending: companionLoading,
+    isLoadingError: companionLoadError,
+    isFetchNextPageError: companionLoadMoreError,
+    isFetching: companionFetching,
+    isFetchingNextPage: loadingMoreCompanion,
+    hasNextPage: companionHasNext,
+    fetchNextPage: fetchNextCompanionPage,
+    refetch: refetchCompanions,
+  } = useInfiniteQuery({
+    queryKey: ["companions", "community", COMMUNITY_PAGE_SIZE],
+    enabled: isFocused,
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => {
+      const response = await getCompanionPosts({
+        cursorId: pageParam,
+        size: COMMUNITY_PAGE_SIZE,
+      });
+      return response.data.data ?? { items: [], hasNext: false, nextCursorId: null };
     },
-    [],
-  );
-
-  const loadCommunityPosts = useCallback(async () => {
-    await Promise.all([loadFreePosts(), loadCompanionPosts()]);
-  }, [loadCompanionPosts, loadFreePosts]);
+    getNextPageParam: (page, _pages, _cursor, cursors) => {
+      const nextCursor = page.nextCursorId;
+      return page.hasNext && nextCursor != null && !cursors.includes(nextCursor)
+        ? nextCursor
+        : undefined;
+    },
+  });
 
   const handleLoadMoreBoard = async () => {
     if (!boardHasNext || boardNextCursorId == null || loadingMoreBoard) {
@@ -248,27 +238,16 @@ export default function CommunityScreen() {
     }
   };
 
-  const handleLoadMoreCompanion = async () => {
-    if (
-      !companionHasNext ||
-      companionNextCursorId == null ||
-      loadingMoreCompanion
-    ) {
-      return;
-    }
-
-    setLoadingMoreCompanion(true);
-    try {
-      await loadCompanionPosts(companionNextCursorId, true);
-    } finally {
-      setLoadingMoreCompanion(false);
+  const handleLoadMoreCompanion = () => {
+    if (companionHasNext && !companionFetching) {
+      void fetchNextCompanionPage({ cancelRefetch: false });
     }
   };
 
   useFocusEffect(
     useCallback(() => {
-      loadCommunityPosts();
-    }, [loadCommunityPosts]),
+      void loadFreePosts();
+    }, [loadFreePosts]),
   );
 
   useEffect(() => {
@@ -330,7 +309,12 @@ export default function CommunityScreen() {
 
   const filteredCompanions = useMemo(() => {
     const keyword = companionKeyword.trim().toLowerCase();
-    const filtered = companionPosts.filter((post) => {
+    const postsById = new Map(
+      companionData?.pages.flatMap((page) =>
+        (page.items ?? []).map((post) => [post.id, post] as const),
+      ),
+    );
+    const filtered = [...postsById.values()].filter((post) => {
       const matchesKeyword =
         !keyword ||
         `${post.title} ${post.country} ${post.region}`
@@ -345,7 +329,7 @@ export default function CommunityScreen() {
         new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       return companionSortOrder === "oldest" ? dateOrder : -dateOrder;
     });
-  }, [companionPosts, companionKeyword, companionFilters, companionSortOrder]);
+  }, [companionData, companionKeyword, companionFilters, companionSortOrder]);
 
   const hasCompanionFilters = useMemo(
     () =>
@@ -479,15 +463,25 @@ export default function CommunityScreen() {
         )}
       </View>
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, isWide && styles.contentWide]}
+      <ScrollToTopView
+      contentContainerStyle={[styles.content, isWide && styles.contentWide]}
         showsVerticalScrollIndicator={false}
       >
         {activeTab === "자유 게시판" && boardLoading ? (
-          <ListLoadingIndicator label="게시글을 불러오는 중이에요" />
+          <FreePostListSkeleton />
         ) : activeTab === "동행 모집" && companionLoading ? (
-          <ListLoadingIndicator label="동행 모집을 불러오는 중이에요" />
+          <View
+            accessible
+            accessibilityLabel="동행 모집을 불러오는 중이에요"
+            accessibilityState={{ busy: true }}
+            style={styles.companionSkeletonList}
+          >
+            {[0, 1, 2].map((index) => <CompanionPostSkeleton key={index} />)}
+          </View>
+        ) : activeTab === "동행 모집" && companionLoadError ? (
+          <Pressable accessibilityRole="button" onPress={() => void refetchCompanions()}>
+            <EmptyState title="동행 모집을 불러오지 못했어요" description="눌러서 다시 시도해 주세요." />
+          </Pressable>
         ) : activeTab === "자유 게시판" ? (
           <View>
             <FreePostList
@@ -498,7 +492,7 @@ export default function CommunityScreen() {
             />
 
             {loadingMoreBoard ? (
-              <ListLoadingIndicator label="게시글을 더 불러오는 중이에요" compact />
+              <FreePostListSkeleton loadingMore />
             ) : boardHasNext && (
               <Pressable
                 style={styles.loadMoreButton}
@@ -543,18 +537,21 @@ export default function CommunityScreen() {
             </View>
 
             {loadingMoreCompanion ? (
-              <ListLoadingIndicator label="동행 모집을 더 불러오는 중이에요" compact />
+              <CompanionPostSkeleton />
             ) : companionHasNext && (
               <Pressable
                 style={styles.loadMoreButton}
                 onPress={handleLoadMoreCompanion}
+                disabled={companionFetching}
               >
-                <Text style={styles.loadMoreText}>더보기</Text>
+                <Text style={styles.loadMoreText}>
+                  {companionLoadMoreError ? "다시 시도" : "더보기"}
+                </Text>
               </Pressable>
             )}
           </View>
         )}
-      </ScrollView>
+      </ScrollToTopView>
 
       <Pressable
         accessibilityRole="button"
@@ -692,9 +689,6 @@ const styles = StyleSheet.create({
   fixedHeader: {
     paddingHorizontal: 23,
   },
-  scroll: {
-    flex: 1,
-  },
   content: {
     paddingHorizontal: 23,
     paddingBottom: 20,
@@ -806,16 +800,15 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#DDE4F0",
+    borderColor: Colors.gray[3],
     alignItems: "center",
     justifyContent: "center",
     marginTop: 14,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: Colors.common.white,
   },
   loadMoreText: {
-    fontSize: 14,
-    fontWeight: "900",
-    color: BLUE,
+    ...fonts.body2_m_14,
+    color: Colors.gray[8],
   },
   gridList: {
     flexDirection: "row",
@@ -909,6 +902,7 @@ const styles = StyleSheet.create({
     marginTop: 0,
     marginBottom: 12,
   },
+  companionSkeletonList: { marginLeft: 2, gap: 14 },
   companionList: {
     gap: 20,
   },
