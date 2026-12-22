@@ -15,6 +15,7 @@ export type PreparationItem = {
   id: string;
   title: string;
   done: boolean;
+  origin?: "default" | "custom";
 };
 export type PreparationGroup = {
   id: string;
@@ -72,7 +73,7 @@ export function createPreparation(
     ).map((group) => ({
       id: group.id,
       title: group.title,
-      items: group.items.map((title) => ({ id: makeId(), title, done: false })),
+      items: group.items.map((title) => ({ id: makeId(), title, done: false, origin: "default" })),
     })),
   };
 }
@@ -132,7 +133,7 @@ export async function loadPreparations(): Promise<DeparturePreparation[]> {
           );
           if (!defaults) return [group];
           const items = group.items.filter(
-            (item) => !defaults.items.includes(item.title),
+            (item) => item.origin === "custom" || (item.origin !== "default" && !defaults.items.includes(item.title)),
           );
           return items.length ? [{ ...group, items }] : [];
         }),
@@ -153,8 +154,67 @@ export async function loadPreparations(): Promise<DeparturePreparation[]> {
     return { ...list, essentials };
   });
 }
+export function findLatestInProgressPreparation(lists: DeparturePreparation[]) {
+  return [...lists]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .find((entry) => progress(entry).percent < 100);
+}
+
 export const savePreparations = (lists: DeparturePreparation[]) =>
   AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(lists));
+
+const packingKey = (title: string) => title.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function customPackingGroups(list: DeparturePreparation): PreparationGroup[] {
+  return list.groups.flatMap((group) => {
+    const defaults = DEFAULT_PACKING_CATEGORIES.find((entry) => entry.id === group.id);
+    const items = group.items.filter((item) =>
+      item.origin === "custom" ||
+      (item.origin !== "default" && !defaults?.items.includes(item.title)),
+    );
+    return items.length ? [{ ...group, items }] : [];
+  });
+}
+
+export function preparePackingImport(
+  source: DeparturePreparation,
+  destination: DeparturePreparation,
+  pending: PreparationGroup[] = [],
+  preserveItemIds = false,
+): PreparationGroup[] {
+  if (source.id === destination.id) return [];
+  const groups = [...destination.groups, ...pending];
+  const existingTitles = new Set([
+    ...destination.essentials,
+    ...groups.flatMap((group) => group.items),
+  ].map((item) => packingKey(item.title)));
+  const groupsByTitle = new Map(groups.map((group) => [packingKey(group.title), group]));
+  const additions = new Map<string, PreparationGroup>();
+  for (const group of customPackingGroups(source)) {
+    const key = packingKey(group.title);
+    const target = groupsByTitle.get(key) ?? { id: makeId(), title: group.title, items: [] };
+    groupsByTitle.set(key, target);
+    const batch = additions.get(target.id) ?? { id: target.id, title: target.title, items: [] };
+    for (const item of group.items) {
+      const title = packingKey(item.title);
+      if (!title || existingTitles.has(title)) continue;
+      existingTitles.add(title);
+      batch.items.push({ id: preserveItemIds ? item.id : makeId(), title: item.title.trim(), done: false, origin: "custom" });
+    }
+    if (batch.items.length) additions.set(target.id, batch);
+  }
+  return [...additions.values()];
+}
+
+export function mergePackingGroups(groups: PreparationGroup[], additions: PreparationGroup[]): PreparationGroup[] {
+  const byId = new Map(additions.map((group) => [group.id, group]));
+  const existing = groups.map((group) => {
+    const addition = byId.get(group.id);
+    byId.delete(group.id);
+    return addition ? { ...group, items: [...group.items, ...addition.items] } : group;
+  });
+  return [...byId.values(), ...existing];
+}
 const DOCUMENT_PACKING_CATEGORY: PackingCategory = {
   id: "documents",
   title: "서류",

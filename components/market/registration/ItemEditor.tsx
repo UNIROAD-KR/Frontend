@@ -34,10 +34,7 @@ export function ItemEditor({
 }) {
   const [item, setItem] = useState(initial);
   const [custom, setCustom] = useState(
-    Boolean(
-      initial.name &&
-      !(itemOptions[initial.category] ?? []).includes(initial.name),
-    ),
+    !(itemOptions[initial.category] ?? []).includes(initial.name),
   );
   const insets = useSafeAreaInsets();
   const duplicate = items.some(
@@ -98,7 +95,7 @@ export function ItemEditor({
                     ]}
                     onPress={() => {
                       setItem({ ...item, category, name: "" });
-                      setCustom(false);
+                      setCustom(true);
                     }}
                   >
                     <Text
@@ -129,9 +126,9 @@ export function ItemEditor({
               )}
               <View style={styles.chips}>
                 {item.category &&
-                  [...(itemOptions[item.category] ?? []), "직접 입력"].map(
+                  ["직접 입력", ...(itemOptions[item.category] ?? [])].map(
                     (name) => {
-                      const taken = items.some(
+                      const taken = name !== "직접 입력" && items.some(
                         (other) =>
                           other.id !== item.id &&
                           other.category === item.category &&
@@ -177,7 +174,7 @@ export function ItemEditor({
                     },
                   )}
               </View>
-              {custom && (
+              {item.category && custom && (
                 <TextInput
                   style={[styles.input, { marginTop: 8 }]}
                   placeholder="물품 이름을 입력해주세요"

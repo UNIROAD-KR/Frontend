@@ -355,44 +355,52 @@ export default function VerificationPage() {
 
           return (
             <View key={verification.id} style={styles.historyCard}>
-              {verification.imageUrl ? (
-                <Image
-                  source={{ uri: verification.imageUrl }}
-                  style={styles.historyImage}
-                />
-              ) : (
-                <View style={styles.historyImagePlaceholder} />
-              )}
-              <View style={styles.historyContent}>
-                <View style={styles.historyTopRow}>
-                  <Text
-                    style={[
-                      fonts.sub3_sb_16,
-                      {
-                        textOverflow: "ellipsis",
-                        overflow: "hidden",
-                        maxWidth: 200,
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {fileName}
+              <View style={styles.historyHeader}>
+                {verification.imageUrl ? (
+                  <Image
+                    source={{ uri: verification.imageUrl }}
+                    style={styles.historyImage}
+                  />
+                ) : (
+                  <View style={styles.historyImagePlaceholder} />
+                )}
+                <View style={styles.historyContent}>
+                  <View style={styles.historyTopRow}>
+                    <Text
+                      style={[
+                        fonts.sub3_sb_16,
+                        {
+                          textOverflow: "ellipsis",
+                          overflow: "hidden",
+                          flexShrink: 1,
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {fileName}
+                    </Text>
+                    <VerificationBadge status={verification.status} />
+                  </View>
+                  <Text style={[fonts.caption4_m_12, { color: Colors.gray[6] }]}>
+                    신청일 {formatDate(verification.submittedAt)}
                   </Text>
-                  <VerificationBadge status={verification.status} />
+                  <Text style={[fonts.caption4_m_12, { color: Colors.gray[6] }]}>
+                    검토일 {formatDate(verification.reviewedAt)}
+                  </Text>
                 </View>
-                <Text style={[fonts.caption4_m_12, { color: Colors.gray[6] }]}>
-                  신청일 {formatDate(verification.submittedAt)}
-                </Text>
-                <Text style={[fonts.caption4_m_12, { color: Colors.gray[6] }]}>
-                  검토일 {formatDate(verification.reviewedAt)}
-                </Text>
-                {verification.status === "REJECTED" &&
-                verification.rejectReason ? (
-                  <Text style={styles.rejectReason} numberOfLines={2}>
-                    반려 사유: {verification.rejectReason}
-                  </Text>
-                ) : null}
               </View>
+              {verification.status === "REJECTED" &&
+              verification.rejectReason ? (
+                <View style={styles.rejectReason}>
+                  <View style={styles.rejectReasonHeading}>
+                    <Text style={styles.rejectReasonLabel}>반려 사유</Text>
+                    <Text style={styles.rejectReasonDivider}>|</Text>
+                  </View>
+                  <Text style={styles.rejectReasonText}>
+                    {verification.rejectReason}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           );
         })}
@@ -630,7 +638,7 @@ function VerificationBadge({ status }: { status: VerificationStatus }) {
     <View
       style={[styles.statusPill, { backgroundColor: meta.backgroundColor }]}
     >
-      <Text style={[styles.statusText, { color: meta.color }]}>
+      <Text style={[fonts.caption4_m_12, { color: meta.color }]}>
         {meta.label}
       </Text>
     </View>
@@ -708,13 +716,14 @@ const styles = StyleSheet.create({
     color: Colors.gray[7],
   },
   historyCard: {
-    height: 92,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: LINE,
     backgroundColor: "#FFFFFF",
     padding: 12,
     marginBottom: 6,
+  },
+  historyHeader: {
     flexDirection: "row",
     alignItems: "center",
   },
@@ -745,19 +754,34 @@ const styles = StyleSheet.create({
   },
   statusPill: {
     borderRadius: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: "900",
+    paddingHorizontal: 4,
+    paddingVertical: 2,
   },
   rejectReason: {
-    marginTop: 8,
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "700",
+    marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: "#FFF1F0",
+    flexDirection: "row",
+    alignItems: "baseline",
+  },
+  rejectReasonHeading: {
+    width: 70,
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 5,
+  },
+  rejectReasonLabel: {
+    fontWeight: "600",
     color: "#D92D20",
+  },
+  rejectReasonDivider: { color: "#DAB6B3" },
+  rejectReasonText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.gray[11],
   },
   imagePickerCard: {
     height: 187,

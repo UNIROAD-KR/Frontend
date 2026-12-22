@@ -210,7 +210,7 @@ export default function ProfileCardScreen() {
           nickname: null as string | null,
           country: null as string | null,
           region: null as string | null,
-          university: null as string | null,
+          university: undefined as string | null | undefined,
           homeUniversity: null as string | null,
         };
 
@@ -282,9 +282,9 @@ export default function ProfileCardScreen() {
           region: overrides.region
             ? dispatchedRegion || prev.region
             : apiProfile.region || dispatchedRegion || prev.region,
-          university: overrides.dispatchedUniversity
-            ? dispatchedUniversity || prev.university
-            : apiProfile.university || dispatchedUniversity || prev.university,
+          university: (overrides.dispatchedUniversity || apiProfile.university === undefined
+            ? dispatchedUniversity
+            : apiProfile.university) || "파견교 미등록",
           homeUniversity: overrides.homeUniversity
             ? homeUniversity || prev.homeUniversity
             : apiProfile.homeUniversity ||

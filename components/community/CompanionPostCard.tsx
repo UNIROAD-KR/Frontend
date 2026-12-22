@@ -87,7 +87,27 @@ export function CompanionPostCard({
     </Pressable>
   );
 }
+export function CompanionPostSkeleton() {
+  return (
+    <View style={styles.companionCard} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={styles.companionCountry}>
+        <View style={[styles.companionFlagBox, styles.skeletonFill]} />
+        <View style={[styles.skeletonLine, { width: 30, marginTop: 6 }]} />
+      </View>
+      <View style={[styles.companionBody, styles.skeletonBody]}>
+        <View style={[styles.skeletonLine, { width: "76%", height: 16 }]} />
+        <View style={[styles.skeletonLine, { width: "56%" }]} />
+        <View style={[styles.skeletonLine, { width: "27%" }]} />
+        <View style={[styles.skeletonLine, { width: "41%" }]} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  skeletonFill: { backgroundColor: "#F0F1F3" },
+  skeletonBody: { gap: 7 },
+  skeletonLine: { height: 12, borderRadius: 4, backgroundColor: "#F0F1F3" },
   companionCard: {
     flexDirection: "row",
     alignItems: "flex-start",

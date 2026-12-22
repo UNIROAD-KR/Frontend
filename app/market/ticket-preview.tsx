@@ -1,3 +1,4 @@
+import { getMemberMe } from "@/src/api/auth";
 import { CountryFlag } from "@/components/ui/country-flag";
 import { DefaultProfileImage } from "@/components/ui/default-profile-image";
 import { Colors, fonts } from "@/constants/theme";
@@ -399,18 +400,21 @@ export default function TicketPreviewPage() {
           const nextTicket = response.data.data;
           const savedLiked = await isScrappedTicketPost(nextTicket.id);
           const savedCurrencyUnit = await getTicketCurrency(nextTicket.id);
-          let isMine = false;
+          const authorId = getTicketAuthorMemberId(nextTicket);
+          const memberId = authorId != null
+            ? await getMemberMe().then(({ data }) => data.data?.id).catch(() => undefined)
+            : undefined;
+          let isMine = authorId != null && memberId === authorId;
 
-          try {
-            const myTicketResponse = await getMyTickets({ size: 100 });
-            isMine = (myTicketResponse.data.data.items ?? []).some(
-              (item) => item.id === nextTicket.id,
-            );
-          } catch (mineError: any) {
-            console.log(
-              "내 티켓 양도글 확인 실패:",
-              mineError.response?.data || mineError.message,
-            );
+          if (memberId == null) {
+            try {
+              const myTicketResponse = await getMyTickets({ size: 100 });
+              isMine = (myTicketResponse.data.data.items ?? []).some(
+                (item) => item.id === nextTicket.id,
+              );
+            } catch (error) {
+              console.log("내 티켓 양도글 확인 실패:", error);
+            }
           }
 
           if (active) {
@@ -685,15 +689,7 @@ export default function TicketPreviewPage() {
   };
 
   const handleStartChat = async () => {
-    if (chatLoading) return;
-
-    if (canManageTicket) {
-      Alert.alert(
-        "채팅 시작 불가",
-        "내가 작성한 티켓 양도글에는 채팅을 시작할 수 없어요.",
-      );
-      return;
-    }
+    if (chatLoading || canManageTicket) return;
 
     const targetMemberId = getTicketAuthorMemberId(ticket);
 
@@ -1142,9 +1138,13 @@ export default function TicketPreviewPage() {
       >
         <Button
           onPress={handleStartChat}
-          disabled={chatLoading}
+          disabled={canManageTicket || chatLoading}
+          disabledTitleColor={canManageTicket ? Colors.gray[7] : undefined}
+          style={canManageTicket ? { backgroundColor: Colors.gray[2] } : undefined}
           title={
-            chatLoading ? (
+            canManageTicket ? (
+              "내가 작성한 글이에요"
+            ) : chatLoading ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               "채팅 시작하기"

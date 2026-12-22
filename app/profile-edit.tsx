@@ -4,7 +4,7 @@ import { PhotoPickerSheet } from "@/components/ui/photo-picker-sheet";
 import { Text, TextInput } from "@/components/ui/app-text";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -117,13 +117,14 @@ const normalizeDispatchSemester = (value?: string | number | null) => {
 };
 
 export default function ProfileEditScreen() {
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
   const insets = useSafeAreaInsets();
   const { showAlert, alertElement } = useAppAlert();
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [failedAvatarUri, setFailedAvatarUri] = useState<string | null>(null);
   const [avatarPickerVisible, setAvatarPickerVisible] = useState(false);
   const [selectedTab, setSelectedTab] = useState<"프로필 정보" | "파견 정보">(
-    "프로필 정보",
+    tab === "dispatch" ? "파견 정보" : "프로필 정보",
   );
   const [saving, setSaving] = useState(false);
   const [nickname, setNickname] = useState("");
@@ -309,8 +310,8 @@ export default function ProfileEditScreen() {
             nextCountry = member.dispatchedCountry;
           if (member?.dispatchedRegion && !overrides.region)
             nextRegion = member.dispatchedRegion;
-          if (member?.dispatchedUniversity && !overrides.dispatchedUniversity) {
-            nextDispatchedUniversity = member.dispatchedUniversity;
+          if (member && !overrides.dispatchedUniversity) {
+            nextDispatchedUniversity = member.dispatchedUniversity ?? "";
           }
           if (member?.dispatchSemester && !overrides.dispatchSemester) {
             nextDispatchSemester = normalizeDispatchSemester(

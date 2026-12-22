@@ -1,3 +1,4 @@
+import { PackingImportList } from "@/components/management/packing-import-list";
 import { PackingEmptyState } from "@/components/management/packing-empty-state";
 import CheckboxIcon from "@/assets/icon/checkbox.svg";
 import ArrowRightIcon from "@/assets/icon/arrow-right.svg";
@@ -10,7 +11,6 @@ import XIcon from "@/assets/icon/x-icon.svg";
 import PlusIcon from "@/assets/icon/plus-line.svg";
 import { FieldLabel } from "@/components/ui/field-label";
 import Svg, { Circle } from "react-native-svg";
-import { flags } from "@/src/constants/countries";
 import EmptyState from "@/components/ui/empty-state";
 import InfoCircleIcon from "@/assets/icon/info-circle.svg";
 import { Text, TextInput } from "@/components/ui/app-text";
@@ -27,9 +27,11 @@ import { Colors, commonStyles, fonts } from "@/constants/theme";
 import {
   loadPreparations,
   makeId,
+  mergePackingGroups,
   progress,
   savePreparations,
   type DeparturePreparation,
+  findLatestInProgressPreparation,
   type PreparationGroup,
   type PreparationItem,
 } from "@/src/storage/departurePreparations";
@@ -39,6 +41,7 @@ import { router } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -54,7 +57,7 @@ const formatRegisteredAt = (value: string) => {
   const pad = (part: number) => String(part).padStart(2, "0");
   return `${date.getFullYear()}. ${pad(date.getMonth() + 1)}. ${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
-type Sheet = "item" | "delete" | null;
+type Sheet = "item" | "import" | "delete" | null;
 export function DepartureTab({ preparationId }: { preparationId?: string }) {
   const insets = useSafeAreaInsets();
   const [lists, setLists] = useState<DeparturePreparation[]>([]);
@@ -67,6 +70,7 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
   const [essentialsOpen, setEssentialsOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [importFromItems, setImportFromItems] = useState(false);
   const [menu, setMenu] = useState(false);
   const headerRef = useRef<View>(null);
   const [menuTop, setMenuTop] = useState(0);
@@ -124,6 +128,7 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
     if (!busy.current) {
       setSheet(null);
       setError("");
+      setPendingGroups([]);
     }
   };
   const openCreate = () => router.push("/departure-preparation-form");
@@ -152,11 +157,12 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
   const categoryOptions = [...(list?.groups ?? []), ...newGroups];
   const draftTitle = itemTitle.trim();
   const draftCategoryTitle = customCategory.trim();
+  const canAddCategory = !saving && draftCategoryTitle.length > 0;
   const canStageItem = !!draftTitle && (category === "custom"
     ? !!draftCategoryTitle
     : categoryOptions.some((group) => group.id === category));
   const pendingCount = pendingGroups.reduce((count, group) => count + group.items.length, 0);
-  const canSaveItems = !saving && pendingCount > 0;
+  const canSaveItems = !saving && pendingGroups.length > 0;
 
   const openItemSheet = (initialCategory: string) => {
     setCategory(initialCategory);
@@ -167,13 +173,23 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
     setSheet("item");
   };
 
+  const addPendingCategory = () => {
+    if (!canAddCategory) return;
+    const existing = categoryOptions.find((group) => group.title === draftCategoryTitle);
+    const group = existing ?? { id: makeId(), title: draftCategoryTitle, items: [] };
+    if (!existing) setPendingGroups((current) => [...current, group]);
+    setCategory(group.id);
+    setCustomCategory("");
+    setError("");
+  };
+
   const stageDraft = () => {
     const selectedGroup = categoryOptions.find((group) =>
       category === "custom" ? group.title === draftCategoryTitle : group.id === category,
     );
     const id = selectedGroup?.id ?? makeId();
     const title = selectedGroup?.title ?? draftCategoryTitle;
-    const item: PreparationItem = { id: makeId(), title: draftTitle, done: false };
+    const item: PreparationItem = { id: makeId(), title: draftTitle, done: false, origin: "custom" };
     const pending = pendingGroups.find((group) => group.id === id);
     return {
       id,
@@ -207,18 +223,9 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
     }
   };
 
-  const addItems = async () => {
-    if (!list || !canSaveItems || busy.current) return;
-    const additions = pendingGroups;
-    const itemsByGroup = new Map(additions.map((group) => [group.id, group.items]));
-    const existingGroups = list.groups.map((group) => {
-      const items = itemsByGroup.get(group.id);
-      return items ? { ...group, items: [...group.items, ...items] } : group;
-    });
-    const createdGroups = additions.filter(
-      ({ id }) => !list.groups.some((group) => group.id === id),
-    );
-    if (await update({ ...list, groups: [...createdGroups, ...existingGroups] })) {
+  const savePacking = async (additions: PreparationGroup[]) => {
+    if (!list || additions.length === 0 || busy.current) return;
+    if (await update({ ...list, groups: mergePackingGroups(list.groups, additions) })) {
       setOpenGroups((previous) => ({
         ...previous,
         ...Object.fromEntries(additions.map(({ id }) => [id, true])),
@@ -227,6 +234,30 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
       setSheet(null);
     }
   };
+
+  const openPackingImport = (fromItems: boolean) => {
+    Keyboard.dismiss();
+    setImportFromItems(fromItems);
+    setError("");
+    setSheet("import");
+  };
+
+  const closePackingImport = () => {
+    if (busy.current) return;
+    setError("");
+    setSheet(importFromItems ? "item" : null);
+  };
+
+  const importPacking = (additions: PreparationGroup[]) => {
+    if (!list || busy.current || additions.length === 0) return;
+    if (importFromItems) {
+      setPendingGroups((current) => mergePackingGroups(current, additions));
+      closePackingImport();
+    } else {
+      void savePacking(additions);
+    }
+  };
+
   const iconButton = (
     name: React.ComponentProps<typeof Ionicons>["name"],
     label: string,
@@ -323,9 +354,7 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
       </View>
     );
   const stats = list ? progress(list) : null;
-  const recent = [...lists]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .find((entry) => progress(entry).percent < 100);
+  const recent = findLatestInProgressPreparation(lists);
   const filtered = lists.filter(
     (entry) =>
       filter === "전체" ||
@@ -441,11 +470,12 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
             <View style={s.summaryCard}>
               <View style={s.summaryRow}>
                 <Text style={s.summaryLabel}>• 국가 및 지역</Text>
-                <Text style={s.summaryValue}>
-                  {[flags[list.country], list.country, list.region]
-                    .filter(Boolean)
-                    .join(" ")}
-                </Text>
+                <View style={s.summaryCountry}>
+                  <CountryFlag country={list.country} width={18} height={14} />
+                  <Text style={[s.summaryValue, s.summaryCountryText]}>
+                    {[list.country, list.region].filter(Boolean).join(" ")}
+                  </Text>
+                </View>
               </View>
               <View style={s.summaryRow}>
                 <Text style={s.summaryLabel}>• 출국일</Text>
@@ -456,6 +486,14 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
             </View>
             <View style={s.row}>
               <Text style={[fonts.sub2_m_18, s.flex]}>짐싸기</Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={saving}
+                onPress={() => openPackingImport(false)}
+              >
+                <Text style={s.link}>불러오기</Text>
+              </Pressable>
+              <View style={s.packingActionDivider} />
               <Pressable
                 disabled={saving}
                 onPress={() => openItemSheet(list.groups[0]?.id ?? "custom")}
@@ -718,48 +756,70 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
           <PlusIcon />
         </Pressable>
       )}
-      <BottomSheetModal visible={sheet === "item"} onRequestClose={close}>
+      <BottomSheetModal
+        visible={sheet === "item" || sheet === "import"}
+        onRequestClose={sheet === "import" ? closePackingImport : close}
+      >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={s.overlay}
         >
           <Pressable
             style={[StyleSheet.absoluteFill, bottomSheetStyles.transparent]}
-            onPress={close}
+            onPress={sheet === "import" ? closePackingImport : close}
           />
           <BottomSheetView
             style={[
               s.sheet,
-              sheet === "item" && s.addItemSheet,
+              sheet === "item" ? s.addItemSheet : s.importSheet,
               { paddingBottom: Math.max(insets.bottom, 20) },
             ]}
           >
-            {sheet === "item" && <View style={s.sheetHandle} />}
-            <View style={s.row}>
-              <Text style={[fonts.title5_b_20, s.flex]}>
-                {sheet === "item" ? "준비물 추가하기" : "출국 준비 삭제"}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="닫기"
-                hitSlop={8}
-                disabled={saving}
-                onPress={close}
-                style={s.icon}
-              >
-                <XIcon
-                  style={{ width: 24, height: 24 }}
-                  color={Colors.common.black}
-                />
-              </Pressable>
-            </View>
-            <ScrollView
-              style={sheet === "item" ? s.sheetScroll : undefined}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={s.sheetScrollContent}
-            >
-              {sheet === "item" ? (
-                <>
+            {sheet === "import" ? (
+              <PackingImportList
+                excludeId={list?.id}
+                saving={saving}
+                error={error}
+                onClose={closePackingImport}
+                destination={list}
+                pending={importFromItems ? pendingGroups : undefined}
+                onApply={importPacking}
+              />
+            ) : (
+              <>
+                <View style={s.sheetHandle} />
+                <View style={s.row}>
+                  <Text style={[fonts.title5_b_20, s.flex]}>
+                    준비물 추가하기
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="닫기"
+                    hitSlop={8}
+                    disabled={saving}
+                    onPress={close}
+                    style={s.icon}
+                  >
+                    <XIcon
+                      style={{ width: 24, height: 24 }}
+                      color={Colors.common.black}
+                    />
+                  </Pressable>
+                </View>
+                <ScrollView
+                  style={s.sheetScroll}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={s.sheetScrollContent}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={saving}
+                    onPress={() => openPackingImport(true)}
+                    style={s.importAction}
+                  >
+                    <Text style={s.link}>내 항목 불러오기</Text>
+                    <Ionicons name="chevron-forward" size={16} color={Colors.gray[6]} />
+                  </Pressable>
                   <FieldLabel title="카테고리" required={false} />
                   {categoryOptions.length > 0 && (
                     <View style={s.chips}>
@@ -774,13 +834,34 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
                     </View>
                   )}
                   {category === "custom" && (
-                    <TextInput
-                      value={customCategory}
-                      onChangeText={setCustomCategory}
-                      maxLength={20}
-                      placeholder="카테고리 이름"
-                      style={s.input}
-                    />
+                    <View style={s.nameInputRow}>
+                      <TextInput
+                        value={customCategory}
+                        onChangeText={setCustomCategory}
+                        onSubmitEditing={addPendingCategory}
+                        returnKeyType="done"
+                        maxLength={20}
+                        placeholder="카테고리 이름"
+                        style={s.nameInput}
+                        accessibilityLabel="카테고리 이름"
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="카테고리 추가"
+                        disabled={!canAddCategory}
+                        hitSlop={8}
+                        onPress={addPendingCategory}
+                      >
+                        <Text
+                          style={[
+                            fonts.body2_m_14,
+                            { color: canAddCategory ? Colors.primary.default : Colors.gray[5] },
+                          ]}
+                        >
+                          추가
+                        </Text>
+                      </Pressable>
+                    </View>
                   )}
                   <View style={s.itemNameField}>
                     <FieldLabel
@@ -800,23 +881,25 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
                       />
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="준비물 담기"
+                        accessibilityLabel="준비물 추가"
                         disabled={saving || !canStageItem}
                         hitSlop={8}
                         onPress={addPendingItem}
                       >
                         <Text style={[fonts.body2_m_14, { color: canStageItem && !saving ? Colors.primary.default : Colors.gray[5] }]}>
-                          담기
+                          추가
                         </Text>
                       </Pressable>
                     </View>
                   </View>
                   {pendingCount > 0 && (
                     <View style={s.pendingList}>
-                      <Text style={fonts.sub4_sb_14}>담은 준비물 {pendingCount}개</Text>
-                      {pendingGroups.map((group) => (
+                      <Text style={fonts.sub4_sb_14}>추가한 준비물 {pendingCount}개</Text>
+                      {pendingGroups.filter((group) => group.items.length > 0).map((group) => (
                         <View key={group.id} style={s.pendingGroup}>
-                          <Text style={s.pendingCategory}>{group.title}</Text>
+                          <View style={s.pendingCategoryTag}>
+                            <Text style={s.pendingCategory}>{group.title}</Text>
+                          </View>
                           {group.items.map((item) => (
                             <View key={item.id} style={s.pendingItem}>
                               <Text style={[fonts.body2_m_14, s.flex]}>{item.title}</Text>
@@ -835,30 +918,26 @@ export function DepartureTab({ preparationId }: { preparationId?: string }) {
                       ))}
                     </View>
                   )}
-                </>
-              ) : (
-                <Text style={fonts.body2_m_14}>
-                  출국 준비 기록을 삭제할까요?\n삭제한 목록은 복구할 수 없어요.
-                </Text>
-              )}
-              {!!error && (
-                <Text accessibilityRole="alert" style={s.error}>
-                  {error}
-                </Text>
-              )}
-            </ScrollView>
-            <Pressable
-              disabled={!canSaveItems}
-              accessibilityRole="button"
-              style={[s.submit, !canSaveItems && { opacity: 0.4 }]}
-              onPress={() => void addItems()}
-            >
-              <Text style={[fonts.sub3_sb_16, { color: Colors.common.white }]}>
-                {saving ? "저장 중…" : pendingCount > 0
-                  ? `${pendingCount}개 추가하기`
-                  : "추가하기"}
-              </Text>
-            </Pressable>
+                  {!!error && (
+                    <Text accessibilityRole="alert" style={s.error}>
+                      {error}
+                    </Text>
+                  )}
+                </ScrollView>
+                <Pressable
+                  disabled={!canSaveItems}
+                  accessibilityRole="button"
+                  style={[s.submit, !canSaveItems && { opacity: 0.4 }]}
+                  onPress={() => void savePacking(pendingGroups)}
+                >
+                  <Text style={[fonts.sub3_sb_16, { color: Colors.common.white }]}>
+                    {saving ? "저장 중…" : pendingCount > 0
+                      ? `${pendingCount}개 추가하기`
+                      : "추가하기"}
+                  </Text>
+                </Pressable>
+              </>
+            )}
           </BottomSheetView>
         </KeyboardAvoidingView>
       </BottomSheetModal>
@@ -898,6 +977,7 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
   content: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 20, gap: 16 },
   row: { flexDirection: "row", alignItems: "center", marginTop: 20, gap: 12 },
+  packingActionDivider: { width: StyleSheet.hairlineWidth, height: 14, backgroundColor: Colors.gray[4] },
   card: {
     borderWidth: 1,
     borderColor: Colors.gray[2],
@@ -1013,6 +1093,14 @@ const s = StyleSheet.create({
   },
   summaryRow: { flexDirection: "row", alignItems: "center", gap: 16 },
   summaryLabel: { ...fonts.body2_m_14, color: Colors.gray[8] },
+  summaryCountry: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 4,
+  },
+  summaryCountryText: { flex: 0, flexShrink: 1 },
   summaryValue: {
     ...fonts.body2_m_14,
     color: Colors.gray[10],
@@ -1049,6 +1137,15 @@ const s = StyleSheet.create({
   done: { color: Colors.gray[5], textDecorationLine: "line-through" },
   overlay: { flex: 1, justifyContent: "flex-end" },
   addItemSheet: { height: "92%" },
+  importSheet: { height: "72%" },
+  importAction: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 12,
+    backgroundColor: Colors.gray[1],
+    borderRadius: 8,
+  },
   sheetScroll: { flex: 1, minHeight: 0 },
   sheetScrollContent: { gap: 12, paddingBottom: 16 },
   sheetHandle: {
@@ -1062,8 +1159,26 @@ const s = StyleSheet.create({
   },
   itemNameField: { marginTop: 12 },
   pendingList: { gap: 10, marginTop: 8 },
-  pendingGroup: { borderRadius: 8, backgroundColor: Colors.gray[1], paddingHorizontal: 12, paddingVertical: 8 },
-  pendingCategory: { ...fonts.caption3_m_13, color: Colors.gray[7], marginBottom: 2 },
+  pendingGroup: {
+    borderRadius: 8,
+    backgroundColor: Colors.common.white,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    shadowColor: "#0F2042",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 5,
+    elevation: 2,
+  },
+  pendingCategoryTag: {
+    alignSelf: "flex-start",
+    backgroundColor: "#EFF6FF",
+    borderRadius: 3,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    marginBottom: 2,
+  },
+  pendingCategory: { ...fonts.body2_m_14, color: Colors.primary.default },
   pendingItem: { minHeight: 36, flexDirection: "row", alignItems: "center", gap: 12 },
   nameInputRow: {
     flexDirection: "row",

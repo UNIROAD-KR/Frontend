@@ -1,5 +1,5 @@
+import { AccountBookCalendar } from "@/components/account-book/account-book-calendar";
 import { Text } from "@/components/ui/app-text";
-import Button from "@/components/ui/button";
 import { Modal as AppModal } from "@/components/ui/modal";
 import { AppBackButton } from "@/components/ui/app-back-button";
 import {
@@ -8,14 +8,11 @@ import {
 } from "@/components/ui/bottom-sheet";
 import { Colors, fonts, commonStyles } from "@/constants/theme";
 import TrashIcon from "../assets/icon/delete.svg";
-import { useFocusEffect } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
-import DetailIcon from "../assets/icon/detail.svg";
 import EditIcon from "../assets/icon/edit.svg";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
-  ActivityIndicator,
   Dimensions,
   Keyboard,
   Pressable,
@@ -27,24 +24,15 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import ArrowLeftIcon from "../assets/icon/arrow-left.svg";
-import ArrowRightIcon from "../assets/icon/arrow-right.svg";
-import { MonthlyManagementCard } from "../components/account-book/monthly-management-card";
-import { MonthlySummary } from "../components/account-book/monthly-summary";
 import { TransactionModal } from "../components/account-book/transaction-modal";
 import {
   AccountBookCategory,
   AccountBookResponse,
   addAccountBookTransaction,
-  getAccountBookBalance,
   deleteAccountBookTransaction,
-  getAccountBookDailyDetails,
   updateAccountBookTransaction,
-  getAccountBookMonthlySummary,
 } from "../src/api/accountBook";
-import { getMemberMe } from "../src/api/auth";
 import { validateTransactionInput } from "@/components/account-book/transaction-validation";
-import EmptyState from "@/components/ui/empty-state";
 
 const { width } = Dimensions.get("window");
 
@@ -79,20 +67,6 @@ const parseDateInput = (dateText: string) => {
   return date;
 };
 
-const CATEGORIES: {
-  key: AccountBookCategory;
-  label: string;
-}[] = [
-  { key: "FOOD", label: "식비" },
-  { key: "TRANSPORT", label: "교통비" },
-  { key: "SHOPPING", label: "쇼핑" },
-  { key: "TRAVEL", label: "여행" },
-  {
-    key: "ETC",
-    label: "기타 지출",
-  },
-];
-
 export default function AccountBookTab({
   embedded = false,
 }: {
@@ -105,22 +79,7 @@ export default function AccountBookTab({
   const showBackButton =
     (Array.isArray(fromHome) ? fromHome[0] : fromHome) === "true" ||
     (Array.isArray(fromService) ? fromService[0] : fromService) === "true";
-  const [balance, setBalance] = useState<number>(0);
-  const [currentDate, setCurrentDate] = useState<Date>(new Date());
-  const [monthlySummary, setMonthlySummary] = useState<{
-    totalIncome: number;
-    totalExpense: number;
-    dailySummaries: Record<string, { income: number; expense: number }>;
-  }>({
-    totalIncome: 0,
-    totalExpense: 0,
-    dailySummaries: {},
-  });
-
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [dailyDetails, setDailyDetails] = useState<AccountBookResponse[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [detailsLoading, setDetailsLoading] = useState<boolean>(false);
+  const [calendarRevision, setCalendarRevision] = useState(0);
 
   // 모달 상태 관리
   const [transactionModalVisible, setTransactionModalVisible] =
@@ -143,9 +102,6 @@ export default function AccountBookTab({
   // 날짜 피커 상태
   const [showDatePicker, setShowDatePicker] = useState<boolean>(false);
   const [expenseDateValue, setExpenseDateValue] = useState<Date>(new Date());
-
-  const currentYear = currentDate.getFullYear();
-  const currentMonth = currentDate.getMonth(); // 0-indexed
 
   const onDateChange = (selectedDate: Date) => {
     setExpenseDateValue(selectedDate);
@@ -176,10 +132,7 @@ export default function AccountBookTab({
   );
   const [deleteVisible, setDeleteVisible] = useState(false);
 
-  const refreshAfterChange = () => {
-    fetchData();
-    if (selectedDate) fetchDailyDetails(selectedDate);
-  };
+  const refreshAfterChange = () => setCalendarRevision((revision) => revision + 1);
 
   const pendingAction = React.useRef<(() => void) | null>(null);
 
@@ -256,86 +209,25 @@ export default function AccountBookTab({
     setShowDatePicker(false);
   };
 
-  const openTransactionModal = (type: "INCOME" | "EXPENSE") => {
+  const openTransactionModal = (
+    type: "INCOME" | "EXPENSE",
+    category: AccountBookCategory = "FOOD",
+  ) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setEditingId(null);
     const today = new Date();
     setTransactionType(type);
+    setChargeAmount("");
+    setChargeTitle("잔액 충전");
+    setSelectedCategory(category);
+    setExpenseAmount("");
+    setExpenseTitle("");
+    setExpenseDescription("");
     setExpenseDate(formatDate(today));
     setExpenseDateValue(today);
     setShowDatePicker(false);
     setTransactionModalVisible(true);
   };
-
-  // 기본 데이터 불러오기
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      try {
-        const memberRes = await getMemberMe();
-        if (memberRes.data?.data) {
-          setBalance(memberRes.data.data.balance || 0);
-        } else {
-          const balanceRes = await getAccountBookBalance();
-          setBalance(balanceRes.data?.data?.balance || 0);
-        }
-      } catch (memberError) {
-        console.log("내 정보 조회 실패, 기존 잔액 가져오기 시도:", memberError);
-        const balanceRes = await getAccountBookBalance();
-        setBalance(balanceRes.data?.data?.balance || 0);
-      }
-
-      // 2. 월간 요약 가져오기
-      const summaryRes = await getAccountBookMonthlySummary(
-        currentYear,
-        currentMonth + 1,
-      );
-      setMonthlySummary(
-        summaryRes.data?.data || {
-          totalIncome: 0,
-          totalExpense: 0,
-          dailySummaries: {},
-        },
-      );
-    } catch (error: any) {
-      console.log(
-        "가계부 데이터 로드 실패:",
-        error.response?.data || error.message,
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, [currentDate]);
-
-  // 특정 날짜의 상세 내역 조회
-  const fetchDailyDetails = useCallback(async (dateStr: string) => {
-    setDetailsLoading(true);
-    try {
-      const res = await getAccountBookDailyDetails(dateStr);
-      setDailyDetails(res.data?.data || []);
-      setSelectedDate(dateStr);
-    } catch (error: any) {
-      console.log(
-        "일별 상세 조회 실패:",
-        error.response?.data || error.message,
-      );
-    } finally {
-      setDetailsLoading(false);
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      const today = new Date();
-
-      setCurrentDate(today);
-      fetchDailyDetails(formatDate(today));
-    }, [fetchDailyDetails]),
-  );
 
   // 잔액 충전(수입 추가) API 호출
   const handleChargeSubmit = async () => {
@@ -370,8 +262,7 @@ export default function AccountBookTab({
       setChargeTitle("잔액 충전");
 
       // 데이터 즉시 갱신
-      fetchData();
-      if (selectedDate) fetchDailyDetails(selectedDate);
+      refreshAfterChange();
     } catch (error: any) {
       showAlert(
         editingId !== null ? "수정 실패" : "충전 실패",
@@ -425,8 +316,7 @@ export default function AccountBookTab({
       setExpenseDescription("");
 
       // 데이터 즉시 갱신
-      fetchData();
-      if (selectedDate) fetchDailyDetails(selectedDate);
+      refreshAfterChange();
     } catch (error: any) {
       showAlert(
         editingId !== null ? "수정 실패" : "등록 실패",
@@ -437,105 +327,8 @@ export default function AccountBookTab({
     }
   };
 
-  // 월 전환 처리
-  const changeMonth = (direction: "prev" | "next") => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setSelectedDate(null);
-    setDailyDetails([]);
-    setCurrentDate((prev) => {
-      const nextDate = new Date(prev);
-      if (direction === "prev") {
-        nextDate.setMonth(prev.getMonth() - 1);
-      } else {
-        nextDate.setMonth(prev.getMonth() + 1);
-      }
-      return nextDate;
-    });
-  };
-
-  // 지출 카테고리 클릭 시 모달 오픈
-  const openExpenseModal = (category: AccountBookCategory) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setSelectedCategory(category);
-    const today = new Date();
-    setExpenseDate(formatDate(today)); // 오늘 날짜 기본 세팅
-    setExpenseDateValue(today); // 데이트 피커용 밸류 초기화
-    setShowDatePicker(false);
-    openTransactionModal("EXPENSE");
-  };
-
-  // 캘린더 날짜 격자 생성 로직
-  const renderCalendar = () => {
-    const totalDays = new Date(currentYear, currentMonth + 1, 0).getDate();
-    // 1일의 요일 알아내기 (일요일(0) 시작으로 계산)
-    const firstDayIndex = new Date(currentYear, currentMonth, 1).getDay();
-
-    const days = [];
-
-    // 지난 달 빈칸 채우기
-    for (let i = 0; i < firstDayIndex; i++) {
-      days.push(<View key={`empty-${i}`} style={styles.calendarDayCell} />);
-    }
-
-    // 이번 달 날짜 채우기
-    for (let day = 1; day <= totalDays; day++) {
-      const dayStr = day < 10 ? `0${day}` : `${day}`;
-      const monthStr =
-        currentMonth + 1 < 10 ? `0${currentMonth + 1}` : `${currentMonth + 1}`;
-      const fullDateStr = `${currentYear}-${monthStr}-${dayStr}`;
-
-      const summary = monthlySummary.dailySummaries[fullDateStr];
-      const isSelected = selectedDate === fullDateStr;
-      const today = fullDateStr === formatDate(new Date());
-      const dailyTotal = summary ? summary.income - summary.expense : 0;
-
-      days.push(
-        <Pressable
-          key={`day-${day}`}
-          style={[styles.calendarDayCell, isSelected && styles.selectedDayCell]}
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            fetchDailyDetails(fullDateStr);
-          }}
-        >
-          <View
-            style={[
-              {
-                height: 24,
-                width: 24,
-                position: "relative",
-                justifyContent: "center",
-                alignItems: "center",
-              },
-              today && {
-                backgroundColor: "#506AFF",
-                borderRadius: 100,
-              },
-            ]}
-          >
-            <Text style={[fonts.caption3_m_13, today && { color: "#FFFFFF" }]}>
-              {day}
-            </Text>
-          </View>
-          {dailyTotal !== 0 && (
-            <Text
-              style={[
-                fonts.caption2_sb_12,
-                styles.dailyTotalText,
-                dailyTotal > 0 ? { color: "#506AFF" } : { color: "#FF3636" },
-              ]}
-              numberOfLines={1}
-            >
-              {dailyTotal > 0 ? "+" : ""}
-              {dailyTotal.toLocaleString("ko-KR", {})}
-            </Text>
-          )}
-        </Pressable>,
-      );
-    }
-
-    return days;
-  };
+  const openExpenseModal = (category: AccountBookCategory) =>
+    openTransactionModal("EXPENSE", category);
 
   const Container = embedded ? View : SafeAreaView;
 
@@ -554,144 +347,15 @@ export default function AccountBookTab({
           </View>
         )}
 
-        <View style={styles.contentSections}>
-          <MonthlyManagementCard
-            balance={balance}
-            totalIncome={monthlySummary.totalIncome}
-            onPressCharge={() => {
-              openTransactionModal("INCOME");
-            }}
-          />
-
-          {/* 월간 수입/지출 체크 표시 (캘린더 상단 요약) */}
-          <MonthlySummary
-            month={currentMonth + 1}
-            totalIncome={monthlySummary.totalIncome}
-            totalExpense={monthlySummary.totalExpense}
-          />
-
-          {/* 달력 일정 영역 */}
-          <View>
-            <Text style={fonts.title5_b_20}>나의 지출 관리</Text>
-            <View style={styles.calendarContainer}>
-              <View style={styles.calendarHeader}>
-                <Pressable
-                  onPress={() => changeMonth("prev")}
-                  style={styles.chevronButton}
-                >
-                  <ArrowLeftIcon />
-                </Pressable>
-                <Text style={fonts.sub3_sb_16}>
-                  {currentYear}년 {currentMonth + 1}월
-                </Text>
-                <Pressable
-                  onPress={() => changeMonth("next")}
-                  style={styles.chevronButton}
-                >
-                  <ArrowRightIcon />
-                </Pressable>
-              </View>
-
-              {/* 요일 헤더 */}
-              <View style={styles.weekHeader}>
-                {["일", "월", "화", "수", "목", "금", "토"].map((w, idx) => (
-                  <Text
-                    key={`week-${idx}`}
-                    style={[
-                      fonts.caption3_m_13,
-                      {
-                        color: "#8B95A1",
-                        width: "14.28%",
-                        textAlign: "center",
-                      },
-                    ]}
-                  >
-                    {w}
-                  </Text>
-                ))}
-              </View>
-
-              {/* 날짜 격자 */}
-              {loading ? (
-                <View style={styles.loaderContainer}>
-                  <ActivityIndicator size="large" color="#123F9F" />
-                </View>
-              ) : (
-                <View style={styles.calendarGrid}>{renderCalendar()}</View>
-              )}
-            </View>
-          </View>
-        </View>
-
-        {/* 일간 상세 내역 리스트 */}
-        {selectedDate && (
-          <View style={styles.detailsContainer}>
-            {detailsLoading ? (
-              <ActivityIndicator
-                size="small"
-                color="#123F9F"
-                style={{
-                  minHeight: 210,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  paddingVertical: 28,
-                }}
-              />
-            ) : dailyDetails.length === 0 ? (
-              <EmptyState
-                title="거래 내역이 없는 날입니다"
-                description="새로운 거래 내역을 등록해보세요."
-              />
-            ) : (
-              dailyDetails.map((item) => {
-                const isIncome = item.type === "INCOME";
-                const catInfo = CATEGORIES.find((c) => c.key === item.category);
-
-                return (
-                  <View key={item.id} style={styles.detailItemRow}>
-                    <View style={styles.detailLeft}>
-                      <View style={styles.detailIconPlaceholder} />
-                      <View style={styles.detailTextCol}>
-                        <Text style={fonts.body1_m_16}>{item.title}</Text>
-                        <Text
-                          style={[fonts.caption3_m_13, { color: "#6B7684" }]}
-                        >
-                          {isIncome
-                            ? "입금 내역"
-                            : `출금 내역 • ${catInfo?.label}`}
-                          {item.description ? `• ${item.description}` : ""}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text
-                      style={[
-                        fonts.sub3_sb_16,
-                        { color: isIncome ? "#506AFF" : "#FF3636" },
-                      ]}
-                    >
-                      {isIncome ? "+" : "-"}
-                      {item.amount.toLocaleString("ko-KR", {})}
-                    </Text>
-                    <Pressable
-                      hitSlop={8}
-                      onPress={() => {
-                        setActionItem(item);
-                        setActionSheetVisible(true);
-                      }}
-                    >
-                      <DetailIcon />
-                    </Pressable>
-                  </View>
-                );
-              })
-            )}
-            <Button
-              onPress={() => openTransactionModal("EXPENSE")}
-              title="입출금 등록하기"
-              style={{ marginTop: 20 }}
-            />
-          </View>
-        )}
+        <AccountBookCalendar
+          refreshKey={calendarRevision}
+          onCharge={() => openTransactionModal("INCOME")}
+          onAddTransaction={() => openTransactionModal("EXPENSE")}
+          onOpenTransactionActions={(item) => {
+            setActionItem(item);
+            setActionSheetVisible(true);
+          }}
+        />
       </ScrollView>
 
       {/* 1. 잔액 충전 모달 */}
@@ -838,10 +502,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     ...fonts.sub3_sb_16,
   },
-  contentSections: {
-    gap: 24,
-    paddingHorizontal: 16,
-  },
   headerSpacer: {
     width: 38,
     marginLeft: 0,
@@ -915,164 +575,5 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#3A3A3C",
     textAlign: "center",
-  },
-  calendarContainer: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    marginTop: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 24,
-    borderWidth: 1,
-    borderColor: "#EFEFF4",
-  },
-  calendarHeader: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 17,
-  },
-  chevronButton: {
-    paddingHorizontal: 40,
-  },
-  calendarMonthText: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: "#1C1C1E",
-  },
-  weekHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 10,
-    paddingBottom: 8,
-    width: "100%",
-  },
-  weekHeaderText: {
-    width: "14.28%",
-    textAlign: "center",
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#8A8A8F",
-  },
-  calendarGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    width: "100%",
-  },
-  calendarDayCell: {
-    position: "relative",
-    width: "14.28%",
-    height: 47,
-    alignItems: "center",
-    justifyContent: "flex-start",
-    paddingTop: 4,
-    marginVertical: 1,
-    borderRadius: 8,
-  },
-  selectedDayCell: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#506AFF",
-  },
-  dayText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#1C1C1E",
-  },
-  selectedDayText: {
-    fontWeight: "800",
-    color: "#123F9F",
-  },
-  summaryLabelContainer: {
-    width: "100%",
-    alignItems: "center",
-    marginTop: 2,
-  },
-  dailyTotalText: {
-    position: "absolute",
-    top: 29,
-    left: 0,
-    right: 0,
-    textAlign: "center",
-  },
-  incomeBadgeText: {
-    fontSize: 8,
-    color: "#123F9F",
-    fontWeight: "700",
-  },
-  expenseBadgeText: {
-    fontSize: 8,
-    color: "#FF3B30",
-    fontWeight: "700",
-  },
-  loaderContainer: {
-    height: 200,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  detailsContainer: {
-    marginTop: 20,
-    paddingHorizontal: 12,
-  },
-  detailsHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderBottomWidth: 1,
-    borderBottomColor: "#F2F2F7",
-    paddingBottom: 12,
-    marginBottom: 16,
-  },
-  detailsTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#1C1C1E",
-  },
-  emptyDetailsText: {
-    textAlign: "center",
-    color: "#8A8A8F",
-    marginVertical: 20,
-    fontSize: 14,
-  },
-  detailItemRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
-    marginVertical: 10,
-  },
-  detailLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  detailIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  detailIconPlaceholder: {
-    width: 40,
-    height: 40,
-    marginRight: 12,
-  },
-  detailTextCol: {
-    flex: 1,
-  },
-  detailTitleText: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#1C1C1E",
-  },
-  detailSubText: {
-    fontSize: 12,
-    color: "#8A8A8F",
-    marginTop: 2,
-  },
-  detailAmountText: {
-    fontSize: 15,
-    fontWeight: "800",
   },
 });

@@ -1,5 +1,8 @@
 import ArrowGrayIcon from "@/assets/icon/arrow-gray.svg";
-import { CompanionPostCard } from "@/components/community/CompanionPostCard";
+import {
+  CompanionPostCard,
+  CompanionPostSkeleton,
+} from "@/components/community/CompanionPostCard";
 import { sortedCountries } from "@/src/constants/countries";
 import { Text } from "@/components/ui/app-text";
 import { Colors, fonts } from "@/constants/theme";
@@ -11,7 +14,6 @@ import { useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
 import { useCallback, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -121,10 +123,16 @@ export function RecruitingCompanionSection() {
         ))}
       </ScrollView>
       {loading ? (
-        <ActivityIndicator
-          style={styles.state}
-          color={Colors.primary.default}
-        />
+        <View
+          accessible
+          accessibilityLabel="동행 모집을 불러오는 중이에요"
+          accessibilityState={{ busy: true }}
+          style={styles.cards}
+        >
+          {[0, 1, 2].map((index) => (
+            <CompanionPostSkeleton key={index} />
+          ))}
+        </View>
       ) : error ? (
         <View style={styles.state}>
           <Text style={styles.stateText}>

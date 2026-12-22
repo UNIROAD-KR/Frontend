@@ -11,7 +11,7 @@ const situations: Record<CurrentSituation, string> = {
   PREPARING_DEPARTURE: "출국 준비 중", DISPATCHED: "파견 중", RETURNED: "귀국 완료",
 };
 const initial = {
-  country: "", university: "", lifecycleStatus: "지원 준비 중" as LifecycleStatus,
+  country: "", university: "", dispatchSemester: "", lifecycleStatus: "지원 준비 중" as LifecycleStatus,
   situationText: "상태 미설정", verified: false, pending: false,
   applicationDeadline: "", departureDate: "", dispatchStartDate: "",
 };
@@ -20,7 +20,7 @@ export function useHomeDashboard() {
   useFocusEffect(useCallback(() => {
     let active = true;
     const load = async () => {
-      const keys = ["dispatchedCountry", "dispatchedUniversity", "profileStatus", "exchangeStatus", "applicationDeadline", "departureDate", "dispatchStartDate", "isVerified", "isVerificationPending", "profileFieldOverrides"];
+      const keys = ["dispatchedCountry", "dispatchedUniversity", "dispatchSemester", "profileStatus", "exchangeStatus", "applicationDeadline", "departureDate", "dispatchStartDate", "isVerified", "isVerificationPending", "profileFieldOverrides"];
       const [memberResult, verificationResult, storageResult] = await Promise.allSettled([
         getMemberMe(), getMyVerifications(), AsyncStorage.multiGet(keys),
       ]);
@@ -39,8 +39,9 @@ export function useHomeDashboard() {
       const verified = verifications ? verifications.some((item) => item.status === "APPROVED") : saved.isVerified === "true";
       const pending = verifications ? !verified && verifications.some((item) => item.status === "PENDING") : saved.isVerificationPending === "true";
       if (active) setData({
-        country: member?.dispatchedCountry || saved.dispatchedCountry || "",
-        university: (overrides.dispatchedUniversity ? saved.dispatchedUniversity : member?.dispatchedUniversity || saved.dispatchedUniversity) || "",
+        country: (overrides.country ? saved.dispatchedCountry : member?.dispatchedCountry || saved.dispatchedCountry) || "",
+        dispatchSemester: (overrides.dispatchSemester ? saved.dispatchSemester : member?.dispatchSemester || saved.dispatchSemester) || "",
+        university: (overrides.dispatchedUniversity || !member ? saved.dispatchedUniversity : member.dispatchedUniversity) || "",
         lifecycleStatus, situationText: situation ? situations[situation] : lifecycleStatus,
         verified, pending,
         applicationDeadline: member?.applicationDeadline || saved.applicationDeadline || "",

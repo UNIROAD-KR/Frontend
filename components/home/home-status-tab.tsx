@@ -5,6 +5,14 @@ import { Colors, fonts } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
 import ApprovedIcon from "@/assets/icon/approved.svg";
 import PendingIcon from "@/assets/icon/pending.svg";
+import {
+  findLatestInProgressPreparation,
+  loadPreparations,
+  type DeparturePreparation,
+} from "@/src/storage/departurePreparations";
+import { parseDispatchSemester } from "@/src/constants/onboarding";
+import { useFocusEffect } from "@react-navigation/native";
+import { useCallback, useState } from "react";
 import { router } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
@@ -22,6 +30,36 @@ const dayBadge = (value: string) => {
 
 export function HomeStatusTab() {
   const data = useHomeDashboard();
+  const [preparation, setPreparation] = useState<DeparturePreparation | null>();
+  const [preparationLoadError, setPreparationLoadError] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void loadPreparations()
+        .then((lists) => {
+          if (!active) return;
+          setPreparation(findLatestInProgressPreparation(lists) ?? null);
+          setPreparationLoadError(false);
+        })
+        .catch(() => {
+          if (!active) return;
+          setPreparationLoadError(true);
+        });
+
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  const { year, term } = parseDispatchSemester(data.dispatchSemester);
+  const country = data.country.trim();
+  const dispatchFields = [
+    { label: "파견 학기", value: year && term ? `${year}년 ${term}` : "" },
+    { label: "파견 국가", value: data.country.trim() },
+    { label: "파견교", value: data.university.trim() },
+  ];
   const dispatched = data.lifecycleStatus === "파견 중";
   const preparing = data.lifecycleStatus === "출국 준비 중";
   const returned = data.lifecycleStatus === "귀국";
@@ -57,11 +95,16 @@ export function HomeStatusTab() {
       showsVerticalScrollIndicator={false}
       contentContainerStyle={styles.content}
     >
-      <View style={styles.summary}>
+      <Pressable
+        style={styles.summary}
+        accessibilityRole="button"
+        accessibilityHint="프로필 편집으로 이동"
+        onPress={() => router.push("/profile-edit")}
+      >
         <Text style={styles.eyebrow}>{data.lifecycleStatus}</Text>
         <View style={styles.summaryRow}>
           <Text style={styles.summaryTitle}>
-            {[data.country, title].filter(Boolean).join(" ")}
+            {country && country !== "미정" ? `${country} ${title}` : title}
           </Text>
           {!returned && (
             <View style={styles.badge}>
@@ -74,7 +117,7 @@ export function HomeStatusTab() {
             {dateLabel} {formatDate(targetDate)}
           </Text>
         )}
-      </View>
+      </Pressable>
 
       <View style={{ gap: 32, marginTop: 24 }}>
         <View>
@@ -123,31 +166,25 @@ export function HomeStatusTab() {
         </View>
 
         <View>
-          <Text style={styles.sectionTitle}>파견교 설정</Text>
+          <Text style={styles.sectionTitle}>파견 정보</Text>
           <Pressable
-            style={[styles.school, !data.university && styles.unsetSchool]}
+            style={styles.dispatchCard}
             accessibilityRole="button"
-            onPress={() => router.push("/profile-edit")}
+            accessibilityHint="파견 정보 편집으로 이동"
+            onPress={() =>
+              router.push({ pathname: "/profile-edit", params: { tab: "dispatch" } })
+            }
           >
-            <Text
-              numberOfLines={1}
-              style={[styles.cardTitle, !data.university && styles.muted]}
-            >
-              {data.university || "파견교를 설정해주세요"}
-            </Text>
-            <View
-              style={[styles.smallBadge, !data.university && styles.unsetBadge]}
-            >
-              <Text
-                style={[
-                  styles.smallBadgeText,
-                  !data.university && styles.muted,
-                ]}
-              >
-                {data.university ? "설정됨" : "미설정"}
-              </Text>
+            <View style={[styles.body, styles.dispatchFields]}>
+              {dispatchFields.map(({ label, value }) => (
+                <View key={label} style={styles.dispatchRow}>
+                  <Text style={styles.dispatchLabel}>{label}</Text>
+                  <Text style={[styles.dispatchValue, !value && styles.muted]}>
+                    {value || "미설정"}
+                  </Text>
+                </View>
+              ))}
             </View>
-            <View style={styles.spacer} />
             <Ionicons name="chevron-forward" size={18} color={Colors.gray[7]} />
           </Pressable>
         </View>
@@ -165,8 +202,8 @@ export function HomeStatusTab() {
             }
           >
             <View style={styles.preparationIcon}>
-              {data.departureDate ? (
-                <CountryFlag country={data.country} width={28} height={22} />
+              {preparation && !preparationLoadError ? (
+                <CountryFlag country={preparation.country} width={28} height={22} />
               ) : (
                 <Ionicons
                   name="information-circle"
@@ -180,14 +217,20 @@ export function HomeStatusTab() {
                 준비 중 일정
               </Text>
               <Text style={{ ...fonts.sub1_sb_18, marginBottom: 2 }}>
-                {data.departureDate
-                  ? `${data.country ? `${data.country} ` : ""}출국 준비`
-                  : "준비 중인 일정이 없습니다"}
+                {preparationLoadError
+                  ? "출국 준비 일정을 불러오지 못했어요"
+                  : preparation === undefined
+                    ? "출국 준비 일정을 불러오는 중이에요"
+                    : preparation?.title ?? "준비 중인 일정이 없습니다"}
               </Text>
               <Text style={styles.caption}>
-                {data.departureDate
-                  ? `출국일 ${formatDate(data.departureDate)}`
-                  : "유니로드와 출국 준비 해봐요!"}
+                {preparationLoadError
+                  ? "출국 준비 탭에서 확인해 주세요."
+                  : preparation
+                    ? `출국일 ${formatDate(preparation.departureDate)}`
+                    : preparation === null
+                      ? "유니로드와 출국 준비 해봐요!"
+                      : null}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={Colors.gray[8]} />
@@ -228,18 +271,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: "#EAF3FF",
   },
-  smallBadge: {
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: 3,
-    backgroundColor: "#EAF3FF",
-  },
   badgeText: { ...fonts.caption1_sb_13, color: Colors.primary.default },
-  smallBadgeText: {
-    ...fonts.caption4_m_12,
-    color: Colors.primary.default,
-  },
-  section: { marginTop: 32 },
   sectionTitle: {
     ...fonts.sub1_sb_18,
     color: Colors.common.black,
@@ -269,7 +301,7 @@ const styles = StyleSheet.create({
   cardTitle: { ...fonts.sub3_sb_16, color: Colors.common.black, flexShrink: 1 },
   caption: { ...fonts.caption5_r_13, color: Colors.gray[7] },
   verifiedCaption: { color: Colors.gray[7] },
-  school: {
+  dispatchCard: {
     padding: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -278,10 +310,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.gray[3],
   },
-  unsetSchool: { backgroundColor: Colors.gray[1] },
-  unsetBadge: { backgroundColor: Colors.gray[2] },
+  dispatchFields: { gap: 10 },
+  dispatchRow: { flexDirection: "row", alignItems: "baseline", gap: 12 },
+  dispatchLabel: { ...fonts.body2_m_14, color: Colors.gray[8], width: 64 },
+  dispatchValue: { ...fonts.sub3_sb_16, color: Colors.gray[11], flex: 1 },
   muted: { color: Colors.gray[6] },
-  spacer: { flex: 1 },
   preparation: {
     paddingHorizontal: 16,
     paddingVertical: 20,
