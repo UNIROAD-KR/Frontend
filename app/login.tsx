@@ -21,7 +21,6 @@ import {
 
 import {
   CAROUSEL_ITEMS,
-  SHOW_TEMP_ONBOARDING_SIGNUP,
   SOCIAL_LOGIN_ICONS,
   SocialProvider,
 } from "@/components/constants";
@@ -323,11 +322,11 @@ export default function LoginPage() {
         </Text>
       </View>
       <View style={styles.illustrationContainer}>
-        {/* <Image
+        <Image
           source={item.image}
           style={styles.illustration}
           resizeMode="contain"
-        /> */}
+        />
       </View>
       <View style={{ gap: 16 }}>
         <Text style={[fonts.title3_b_24, { textAlign: "center" }]}>
@@ -604,17 +603,15 @@ const styles = StyleSheet.create({
     marginBottom: 19,
   },
   sheetTitle: {
-    fontSize: 16,
-    fontWeight: "900",
+    ...fonts.sub1_sb_18,
     color: "#161C25",
     textAlign: "center",
-    marginBottom: 20,
+    marginBottom: 5,
   },
   sheetSubtitle: {
-    fontSize: 13,
+    ...fonts.body4_r_14,
     color: "#7A8491",
     textAlign: "center",
-    marginTop: -15,
     marginBottom: 20,
   },
   socialRow: {
