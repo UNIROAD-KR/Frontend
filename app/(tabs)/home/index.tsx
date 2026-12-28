@@ -7,13 +7,13 @@ import { StyleSheet, TouchableOpacity, View } from "react-native";
 
 export default function HomeScreen() {
   const [selectedHomeTab, setSelectedHomeTab] = useState<
-    "정보" | "상태" | "탐색"
-  >("정보");
+    "홈" | "상태" | "탐색"
+  >("홈");
   return (
     <View style={styles.container}>
       <View style={styles.tabBar}>
         <View style={styles.homeTabs}>
-          {(["정보", "상태", "탐색"] as const).map((tab) => {
+          {(["홈", "상태", "탐색"] as const).map((tab) => {
             const isSelected = selectedHomeTab === tab;
 
             return (
@@ -36,18 +36,18 @@ export default function HomeScreen() {
                 >
                   {tab}
                 </Text>
-                {tab === "탐색" && (
+                {/* {tab === "탐색" && (
                   <View style={styles.customTabBadge}>
                     <Text style={styles.customTabBadgeText}>맞춤형</Text>
                   </View>
-                )}
+                )} */}
               </TouchableOpacity>
             );
           })}
         </View>
       </View>
       <View style={styles.panel}>
-        {selectedHomeTab === "정보" && (
+        {selectedHomeTab === "홈" && (
           <HomeInfoTab onGoToStatus={() => setSelectedHomeTab("상태")} />
         )}
         {selectedHomeTab === "상태" && <HomeStatusTab />}

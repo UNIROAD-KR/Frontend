@@ -447,6 +447,8 @@ export default function CommunityDetailScreen() {
         (viewModel.isMine ||
           (!!currentMemberName && currentMemberName === viewModel.authorName));
 
+  const completed = post?.status === "COMPLETED";
+
   const handleStartCompanionChat = async () => {
     if (!post || !isCompanionApiPost(post) || chatPending.current || isAuthor)
       return;
@@ -455,6 +457,10 @@ export default function CommunityDetailScreen() {
         "채팅을 시작할 수 없어요",
         "작성자 정보를 확인할 수 없어요. 잠시 후 다시 시도해주세요.",
       );
+      return;
+    }
+    if (post.status === "COMPLETED") {
+      showAlert("채팅을 시작할 수 없어요", "이미 모집이 완료된 게시글입니다.");
       return;
     }
 
@@ -1279,14 +1285,22 @@ export default function CommunityDetailScreen() {
         >
           <Button
             onPress={handleStartCompanionChat}
-            disabled={isAuthor || chatLoading}
-            disabledTitleColor={isAuthor ? Colors.gray[7] : undefined}
-            style={isAuthor ? { backgroundColor: Colors.gray[2] } : undefined}
+            disabled={isAuthor || chatLoading || completed}
+            disabledTitleColor={
+              isAuthor || completed ? Colors.gray[7] : undefined
+            }
+            style={
+              isAuthor || completed
+                ? { backgroundColor: Colors.gray[2] }
+                : undefined
+            }
             title={
               isAuthor ? (
                 "내가 작성한 글이에요"
               ) : chatLoading ? (
                 <ActivityIndicator color="#FFFFFF" />
+              ) : completed ? (
+                "모집 완료"
               ) : (
                 "채팅 시작하기"
               )
@@ -1586,7 +1600,7 @@ const styles = StyleSheet.create({
   },
   bodyBlock: {},
   imageSection: {
-    paddingTop: 20,
+    paddingVertical: 20,
     gap: 10,
   },
   postImage: {

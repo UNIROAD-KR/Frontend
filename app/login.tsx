@@ -448,7 +448,7 @@ export default function LoginPage() {
                   intent="signup"
                   onSocialLogin={handleSocialLogin}
                 />
-                {SHOW_TEMP_ONBOARDING_SIGNUP ? (
+                {/* {SHOW_TEMP_ONBOARDING_SIGNUP ? (
                   <TouchableOpacity
                     style={styles.temporarySignupButton}
                     onPress={handleTemporarySignup}
@@ -457,7 +457,7 @@ export default function LoginPage() {
                       온보딩 확인용 임시 회원가입
                     </Text>
                   </TouchableOpacity>
-                ) : null}
+                ) : null} */}
               </>
             )}
           </Animated.View>

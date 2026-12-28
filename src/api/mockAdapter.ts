@@ -732,7 +732,7 @@ export const mockApiAdapter: AxiosAdapter = async (config) => {
   if (path.startsWith('/api/companions')) {
     const isMine = path.endsWith('/my');
     const isScraps = path.endsWith('/scraps');
-    if ((path === '/api/companions' || isMine || isScraps) && method === 'get') {
+    if ((path === '/api/companions' || path === '/api/companions/search' || isMine || isScraps) && method === 'get') {
       let items = companionPosts;
       if (isMine) items = items.filter((item) => item.memberName === mockMember.nickname);
       if (isScraps) items = items.filter((item) => scrappedCompanionIds.has(Number(item.id)));

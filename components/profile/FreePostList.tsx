@@ -135,7 +135,13 @@ export default function FreePostList({
   );
 }
 
-export function FreePostListSkeleton({ loadingMore = false }: { loadingMore?: boolean }) {
+export function FreePostListSkeleton({
+  loadingMore = false,
+  count = 4,
+}: {
+  loadingMore?: boolean;
+  count?: number;
+}) {
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
 
@@ -148,7 +154,7 @@ export function FreePostListSkeleton({ loadingMore = false }: { loadingMore?: bo
       accessibilityState={{ busy: true }}
       style={[styles.boardList, isWide && styles.gridList]}
     >
-      {(loadingMore ? [0] : [0, 1, 2, 3]).map((index) => (
+      {Array.from({ length: loadingMore ? 1 : count }, (_, index) => (
         <View key={index} style={[styles.boardCard, isWide && styles.gridCard]}>
           <View style={styles.skeletonText}>
             <View style={[styles.skeletonBlock, { width: "72%", height: 16 }]} />

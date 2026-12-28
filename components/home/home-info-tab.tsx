@@ -2,12 +2,12 @@ import { Text } from "@/components/ui/app-text";
 import { SoftServiceIcon } from "@/components/soft-service-icon";
 import { quickActionsByStatus } from "@/components/constants";
 import ArrowRightIcon from "@/assets/icon/arrow-right.svg";
+import { LatestCommunitySection } from "@/components/home/latest-community-section";
 import { RecruitingCompanionSection } from "@/components/home/recruiting-companion-section";
 import { BulkTradeSection } from "@/components/home/bulk-trade-section";
 import { useHomeDashboard } from "@/components/home/use-home-dashboard";
 import { getUsedItems } from "@/src/api/usedItems";
 import {
-  getCompanionPosts,
   getCompanionPostsPreview,
   type CompanionPostResponse,
 } from "@/src/api/companion";
@@ -145,15 +145,16 @@ export function HomeInfoTab({ onGoToStatus }: { onGoToStatus: () => void }) {
       </View>
 
       <View style={styles.contentSurface}>
-        <View style={styles.banner}>
+        {/* <View style={styles.banner}>
           <Image
             source={require("../../assets/images/middle-banner.png")}
             style={{ width: "100%", borderRadius: 16 }}
             resizeMode="contain"
           />
-        </View>
+        </View> */}
 
         <View>
+          <LatestCommunitySection />
           <Suspense fallback={<TradeFallback isReturned={isReturned} />}>
             <BulkTradePreview isReturned={isReturned} />
           </Suspense>

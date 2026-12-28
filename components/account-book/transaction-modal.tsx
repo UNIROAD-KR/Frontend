@@ -144,8 +144,9 @@ export function TransactionModal({
             />
             <ScrollView
               ref={scrollRef}
-              style={{ maxHeight: windowHeight * 0.75 }}
+              style={{ flex: 1 }}
               contentContainerStyle={{
+                flexGrow: 1,
                 paddingBottom: keyboardHeight ? windowHeight * 0.6 : 0,
               }}
               keyboardShouldPersistTaps="handled"
@@ -155,8 +156,13 @@ export function TransactionModal({
                 <Text style={fonts.title3_b_24}>
                   {isEditing ? "입출금 수정하기" : "입출금 등록하기"}
                 </Text>
-                <Pressable onPress={handleClose} accessibilityLabel="모달 닫기">
-                  <XIcon />
+                <Pressable
+                  onPress={handleClose}
+                  accessibilityRole="button"
+                  accessibilityLabel="모달 닫기"
+                  hitSlop={10}
+                >
+                  <XIcon width={24} height={24} color={Colors.common.black} />
                 </Pressable>
               </View>
 
@@ -307,7 +313,7 @@ export function TransactionModal({
                 </View>
               </View>
 
-              <View style={{ flexDirection: "row", marginTop: 30 }}>
+              <View style={styles.submitRow}>
                 <Button
                   title={isEditing ? "수정하기" : "등록하기"}
                   onPress={() => {
@@ -341,6 +347,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   content: {
+    height: "74%",
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -348,6 +355,11 @@ const styles = StyleSheet.create({
     paddingTop: 34,
     paddingBottom: 32,
     overflow: "visible",
+  },
+  submitRow: {
+    flexDirection: "row",
+    marginTop: "auto",
+    paddingTop: 24,
   },
   handle: {
     position: "absolute",
@@ -373,14 +385,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 12,
     paddingBottom: 10,
-    height: 42,
+    height: 38,
   },
   activeTab: {
-    borderBottomWidth: 1,
+    borderBottomWidth: 2,
     borderBottomColor: "#252C37",
   },
   tabText: {
-    ...fonts.body2_m_14,
+    ...fonts.sub4_sb_14,
     color: Colors.gray[6],
   },
   activeTabText: {
@@ -453,9 +465,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   dateText: {
-    fontSize: 17,
-    color: "#1C1C1E",
-    fontWeight: "600",
+    ...fonts.body1_m_16,
   },
   input: {
     height: 58,
