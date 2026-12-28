@@ -33,7 +33,8 @@ import {
 } from "react-native-safe-area-context";
 
 import {
-  getCompanionPosts,
+  type CompanionPostResponse,
+  searchCompanionPosts,
 } from "../../../src/api/companion";
 import { CompanionPostCard, CompanionPostSkeleton } from "@/components/community/CompanionPostCard";
 import {
@@ -207,20 +208,50 @@ export default function CommunityScreen() {
     fetchNextPage: fetchNextCompanionPage,
     refetch: refetchCompanions,
   } = useInfiniteQuery({
-    queryKey: ["companions", "community", COMMUNITY_PAGE_SIZE],
+    queryKey: ["companions", "community", companionSortOrder, COMMUNITY_PAGE_SIZE],
     enabled: isFocused,
-    initialPageParam: undefined as number | undefined,
+    initialPageParam: { status: "RECRUITING" } as {
+      status: CompanionPostResponse["status"];
+      cursorId?: number;
+    },
     queryFn: async ({ pageParam }) => {
-      const response = await getCompanionPosts({
-        cursorId: pageParam,
+      const sort: "OLDEST" | "LATEST" = companionSortOrder === "oldest" ? "OLDEST" : "LATEST";
+      const params = {
+        ...pageParam,
         size: COMMUNITY_PAGE_SIZE,
-      });
-      return response.data.data ?? { items: [], hasNext: false, nextCursorId: null };
+        sort,
+      };
+      const { data } = await searchCompanionPosts(params);
+      const page = data.data;
+      if (pageParam.status === "RECRUITING" && !page.hasNext) {
+        const remaining = COMMUNITY_PAGE_SIZE - page.items.length;
+        // 한 페이지가 꽉 찼을 때도 완료 글이 실제로 있어야 더보기를 표시한다.
+        const completed = await searchCompanionPosts({
+          status: "COMPLETED",
+          sort,
+          size: Math.max(1, remaining),
+        });
+        const completedPage = completed.data.data;
+        if (remaining === 0) {
+          return { ...page, status: pageParam.status, hasNext: completedPage.items.length > 0 };
+        }
+        return {
+          ...completedPage,
+          items: [...page.items, ...completedPage.items],
+          status: "COMPLETED" as const,
+        };
+      }
+      return { ...page, status: pageParam.status };
     },
     getNextPageParam: (page, _pages, _cursor, cursors) => {
-      const nextCursor = page.nextCursorId;
-      return page.hasNext && nextCursor != null && !cursors.includes(nextCursor)
-        ? nextCursor
+      const cursorId = page.nextCursorId;
+      if (page.hasNext && cursorId != null && !cursors.some(
+        (cursor) => cursor.status === page.status && cursor.cursorId === cursorId,
+      )) {
+        return { status: page.status, cursorId };
+      }
+      return page.status === "RECRUITING" && page.hasNext && cursorId == null
+        ? { status: "COMPLETED" as const }
         : undefined;
     },
   });
@@ -284,6 +315,8 @@ export default function CommunityScreen() {
   useEffect(() => {
     if (initialTab === "companion") {
       setActiveTab("동행 모집");
+    } else if (initialTab === "free") {
+      setActiveTab("자유 게시판");
     }
   }, [initialTab]);
 
@@ -325,6 +358,7 @@ export default function CommunityScreen() {
     });
 
     return [...filtered].sort((a, b) => {
+      if (a.status !== b.status) return a.status === "RECRUITING" ? -1 : 1;
       const dateOrder =
         new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       return companionSortOrder === "oldest" ? dateOrder : -dateOrder;

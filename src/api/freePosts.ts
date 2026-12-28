@@ -69,35 +69,21 @@ export interface FreePostLikeResponse {
   likeCount: number;
 }
 
-const freePostListEndpointMap: Record<FreePostStatusFilter, string> = {
-  전체: "/api/community/free-posts?sort=LATEST&size=10",
-  질문글: "/api/community/free-posts?category=QUESTION&sort=LATEST&size=10",
-  사담글: "/api/community/free-posts?category=CHAT&sort=LATEST&size=10",
-  고민글: "/api/community/free-posts?category=WORRY&sort=LATEST&size=10",
-};
-
 export const getFreePosts = async (
   params: CursorRequest = { size: 10 },
   statusFilter: FreePostStatusFilter,
 ) => {
-  const endpoints = freePostListEndpointMap[statusFilter];
-  let lastError: unknown = null;
-
-  try {
-    const response = await api.get<
-      BaseResponse<CursorResponse<FreePostSummaryResponse>>
-    >(endpoints, { params });
-    console.log(response.data);
-    return response.data;
-  } catch (error: any) {
-    lastError = error;
-
-    if (error.response?.status !== 404) {
-      throw error;
-    }
-  }
-
-  throw lastError;
+  const response = await api.get<
+    BaseResponse<CursorResponse<FreePostSummaryResponse>>
+  >("/api/community/free-posts", {
+    params: {
+      size: 10,
+      ...params,
+      sort: "LATEST",
+      category: statusFilter === "전체" ? undefined : FreePostCategoryMap[statusFilter],
+    },
+  });
+  return response.data;
 };
 
 export const getMyFreePosts = (params: CursorRequest = { size: 20 }) => {

@@ -65,6 +65,17 @@ export const getCompanionPosts = async (
   }
 };
 
+export const searchCompanionPosts = (
+  params: CursorRequest & {
+    status: CompanionPostResponse["status"];
+    sort: "LATEST" | "OLDEST";
+  },
+) =>
+  api.get<BaseResponse<CursorResponse<CompanionPostResponse>>>(
+    "/api/companions/search",
+    { params },
+  );
+
 export const getCompanionPostsPreview = async (params: { country: "전체" }) => {
   try {
     const response = await api.get("/api/companions/search", {

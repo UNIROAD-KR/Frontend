@@ -24,6 +24,7 @@ import { getUploadUrl, uploadFileToStorage } from "../../src/api/upload";
 import { Colors, commonStyles, fonts } from "@/constants/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAppAlert } from "@/hooks/use-app-alert";
+import { FieldLabel } from "../ui/field-label";
 
 const MAX_FREE_POST_PHOTOS = 10;
 const boardStatusFilters = Object.keys(
@@ -167,7 +168,7 @@ export function CommunityFreeWriteForm() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>카테고리</Text>
+            <FieldLabel title="카테고리" />
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {boardStatusFilters.map((status) => {
                 const selected = selectedBoardStatus === status;
@@ -198,7 +199,7 @@ export function CommunityFreeWriteForm() {
             </View>
           </View>
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>제목</Text>
+            <FieldLabel title="제목" />
             <TextInput
               style={styles.input}
               value={title}
@@ -218,7 +219,7 @@ export function CommunityFreeWriteForm() {
           </View>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>내용</Text>
+            <FieldLabel title="내용" />
             <TextInput
               style={styles.textarea}
               value={body}
